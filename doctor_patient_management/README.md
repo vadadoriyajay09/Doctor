@@ -2,48 +2,33 @@
 
 Complete PHP and MySQL medical CRM built with Bootstrap 5, Font Awesome, jQuery, AJAX-style UI interactions, DataTables exports, Chart.js, and a responsive dashboard.
 
-## Folder Structure
-
-```text
-doctor_patient_management/
-  index.php
-  login.php
-  logout.php
-  create_user.php
-  add_patient.php
-  view_patients.php
-  patient_profile.php
-  edit_patient.php
-  delete_patient.php
-  add_revisit.php
-  manage_staff.php
-  db.php
-  assets/
-    css/style.css
-    js/script.js
-  database/
-    schema.sql
-    sample_data.sql
-  includes/
-    header.php
-    sidebar.php
-    footer.php
-    patient_form.php
-```
-
 ## Installation
 
-1. Copy `doctor_patient_management` into your PHP server root, for example `htdocs` in XAMPP.
-2. Create the database by importing `database/schema.sql` in phpMyAdmin or MySQL CLI.
-3. Optional: import `database/sample_data.sql` for demo patients.
-4. Update database credentials in `db.php` if your MySQL username or password differs from `root` with an empty password.
-5. Open `http://localhost/doctor_patient_management/create_user.php` and create a hospital account plus the first doctor user.
-6. Delete `create_user.php` after creating the user.
-7. Login at `http://localhost/doctor_patient_management/login.php`.
+1. Create a MySQL or MariaDB database and a user for it.
+2. New installation only: import `database/schema.sql`. On shared hosting, first delete its `CREATE DATABASE` and `USE` lines.
+3. Import `database/migrations/2026_12_15_future_plan_features.sql`. It is safe to run more than once. Back up first on a live site.
+4. Copy `config.example.php` to `config.php` and fill it in. Never commit `config.php`.
+5. Upload the files. Leave out `tests/`. Make sure PHP can write to `storage/uploads` and `storage/logs`.
+6. Sign in at `superadmin/index.php`, change the default super admin password in the `super_admins` table, then create a hospital and its first doctor.
+7. Staff sign in at `login.php`. Patients use `patient_login.php`. Booking links are listed under Clinic Settings.
+8. To send real SMS, follow `docs/SMS_SETUP.md`. Until then messages go to `storage/logs/sms.log.php`.
 
-For an older installation, import `database/add_revisit_history_table.sql` once to add the revisit history table.
-For an existing single-hospital installation, import `database/multi_hospital_migration.sql` once before creating more hospital accounts.
-For an existing multi-hospital installation, import `database/staff_users_migration.sql` once to add staff profile fields.
+Requires PHP 8.0 or later with pdo_mysql, curl, mbstring and fileinfo.
+
+## Tests
+
+```
+php tests/run.php [db_port] [db_user] [db_password]
+```
+
+This needs a local MySQL or MariaDB server. It creates and drops its own database, `clinic_e2e_test`, and never reads `config.php`.
+
+## Code layout
+
+- `lib/` shared code: settings and database (`bootstrap.php`), SMS, OTP, queue, prescriptions, bills, documents.
+- `includes/` page parts. `includes/print_document.php` prints both prescriptions and receipts.
+- `database/migrations/` database changes to import on an existing installation.
+- `storage/` uploads and logs, closed to browsers by `.htaccess`.
 
 ## Features
 
@@ -60,3 +45,20 @@ For an existing multi-hospital installation, import `database/staff_users_migrat
 - DataTables search, pagination, sorting, Excel/PDF export, and print.
 - Gender and revisit filters.
 - Toast notifications, dark mode, sticky sidebar, mobile menu, and print-friendly patient profile.
+- Daily token queue per doctor with estimated times, for walk-ins and online booking, both with OTP.
+- Read-only patient portal with a live token tracker, past visits and prescriptions.
+- Prescriptions with letterhead, saved medicines and diagnoses, print and PDF.
+- OPD billing with receipts and daily totals by payment mode.
+- Lab report and X-ray uploads, viewed inside the patient profile.
+- WhatsApp sharing of prescriptions, receipts and revisit reminders.
+- Password reset by OTP, and an SMS log with delivery status.
+
+## Who can do what
+
+| Action | Doctor / Admin | Staff |
+|---|---|---|
+| Add and edit patient details, run the queue, skip an OTP | Yes | Yes |
+| Create bills, upload documents, print prescriptions | Yes | Yes |
+| Write prescriptions, add or edit revisits | Yes | No |
+| Delete patients, remove documents, cancel receipts | Yes | No |
+| Clinic settings, staff, saved medicines, SMS log | Yes | No |

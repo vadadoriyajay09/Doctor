@@ -1,5 +1,6 @@
 <?php
 require_once '../db.php';
+require_super_admin_login();
 
 $message = '';
 
@@ -33,7 +34,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $stmt->execute([$hospitalId, $username, $username, $hash, 'doctor']);
                 $pdo->commit();
 
-                $message = 'Hospital account and doctor user created. Delete create_user.php after setup.';
+                $message = 'Hospital account and doctor user created.';
             }
         } catch (PDOException $e) {
             if ($pdo->inTransaction()) {
@@ -54,7 +55,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     <link href="../assets/css/style.css" rel="stylesheet">
 </head>
 <body class="login-body">
-    <form class="login-card" method="post">
+    <form class="login-card" method="post"><?= csrf_field() ?>
         <h2 class="mb-3">Create Doctor User</h2>
         <?php if ($message): ?><div class="alert alert-info"><?= e($message) ?></div><?php endif; ?>
         <label class="form-label">Hospital Name</label>

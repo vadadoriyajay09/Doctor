@@ -1,4 +1,4 @@
-﻿<?php
+<?php
 require_once '../db.php';
 require_super_admin_login();
 
@@ -57,7 +57,7 @@ include 'header.php';
     <div class="col-xl-4">
         <div class="panel mb-4">
             <div class="panel-heading"><h2>Add Staff / Doctor</h2></div>
-            <form method="post" class="row g-3">
+            <form method="post" class="row g-3"><?= csrf_field() ?>
                 <input type="hidden" name="action" value="create_user">
                 <div class="col-12"><label class="form-label">Hospital</label><select class="form-select" name="hospital_id" required><option value="">Select hospital</option><?php foreach ($hospitals as $hospital): ?><option value="<?= (int) $hospital['id'] ?>"><?= e($hospital['name']) ?></option><?php endforeach; ?></select></div>
                 <div class="col-12"><label class="form-label">Full Name</label><input class="form-control" name="full_name" required></div>
@@ -88,7 +88,7 @@ include 'header.php';
                             <td><span class="badge text-bg-light text-dark text-capitalize"><?= e($user['role']) ?></span></td>
                             <td><span class="badge text-bg-<?= $user['is_active'] ? 'success' : 'secondary' ?>"><?= $user['is_active'] ? 'Active' : 'Inactive' ?></span></td>
                             <td>
-                                <form method="post" class="d-inline">
+                                <form method="post" class="d-inline"><?= csrf_field() ?>
                                     <input type="hidden" name="action" value="toggle_user">
                                     <input type="hidden" name="user_id" value="<?= (int) $user['id'] ?>">
                                     <input type="hidden" name="is_active" value="<?= $user['is_active'] ? 0 : 1 ?>">

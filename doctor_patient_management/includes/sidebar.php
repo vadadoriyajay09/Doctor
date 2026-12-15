@@ -1,6 +1,7 @@
 <aside class="sidebar" id="sidebar">
+    <button class="sidebar-collapse-toggle" type="button" id="sidebarCollapseBtn" aria-label="Collapse or expand the sidebar" title="Collapse or expand the sidebar"><i class="fa-solid fa-chevron-left"></i></button>
     <div class="brand">
-        <div class="brand-icon" type="button" id="sidebarToggle" aria-label="Toggle sidebar"><i class="fa-solid fa-hospital-user"></i></div>
+        <div class="brand-icon"><i class="fa-solid fa-hospital-user"></i></div>
         <div class="brand-copy">
             <span><?= e(current_hospital_name()) ?></span>
             <small><?= e(ucfirst(current_user_role())) ?> Workspace</small>
@@ -32,13 +33,25 @@
         <a class="nav-link <?= ($currentPage ?? '') === 'view_patients.php' ? 'active' : '' ?>" href="view_patients.php">
             <i class="fa-solid fa-users"></i><span>Patients</span>
         </a>
-        <a class="nav-link <?= (($currentPage ?? '') === 'view_patients.php' && ($_GET['queue'] ?? '') === '1') ? 'active' : '' ?>" href="view_patients.php?queue=1">
+        <a class="nav-link <?= in_array($currentPage ?? '', ['queue.php', 'add_to_queue.php'], true) ? 'active' : '' ?>" href="queue.php">
             <i class="fa-solid fa-list-check"></i><span>Today Queue</span>
         </a>
         <a class="nav-link <?= ($currentPage ?? '') === 'add_patient.php' ? 'active' : '' ?>" href="add_patient.php">
             <i class="fa-solid fa-user-plus"></i><span>Add Patient</span>
         </a>
+        <a class="nav-link <?= in_array($currentPage ?? '', ['bills.php', 'bill_form.php'], true) ? 'active' : '' ?>" href="bills.php">
+            <i class="fa-solid fa-receipt"></i><span>Bills</span>
+        </a>
         <?php if (can_manage_staff()): ?>
+        <a class="nav-link <?= ($currentPage ?? '') === 'rx_templates.php' ? 'active' : '' ?>" href="rx_templates.php">
+            <i class="fa-solid fa-prescription"></i><span>Saved Medicines</span>
+        </a>
+        <a class="nav-link <?= ($currentPage ?? '') === 'sms_logs.php' ? 'active' : '' ?>" href="sms_logs.php">
+            <i class="fa-solid fa-comment-sms"></i><span>SMS Log</span>
+        </a>
+        <a class="nav-link <?= ($currentPage ?? '') === 'clinic_settings.php' ? 'active' : '' ?>" href="clinic_settings.php">
+            <i class="fa-solid fa-gear"></i><span>Clinic Settings</span>
+        </a>
         <a class="nav-link <?= ($currentPage ?? '') === 'manage_staff.php' ? 'active' : '' ?>" href="manage_staff.php">
             <i class="fa-solid fa-user-gear"></i><span>Manage Staff</span>
         </a>

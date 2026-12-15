@@ -85,7 +85,7 @@ include 'header.php';
         <div class="panel mb-4">
             <div class="panel-heading"><h2><?= $editDoctor ? 'Edit Doctor' : 'Create Doctor' ?></h2></div>
             <?php if ($editDoctor): ?>
-                <form method="post" class="row g-3">
+                <form method="post" class="row g-3"><?= csrf_field() ?>
                     <input type="hidden" name="action" value="edit_doctor">
                     <input type="hidden" name="user_id" value="<?= (int) $editDoctor['id'] ?>">
                     <div class="col-12"><label class="form-label">Doctor Name</label><input class="form-control" name="full_name" value="<?= e($editDoctor['full_name'] ?: $editDoctor['username']) ?>" required></div>
@@ -96,7 +96,7 @@ include 'header.php';
                     <div class="col-12"><a class="btn btn-outline-secondary w-100" href="admin_doctors.php">Cancel</a></div>
                 </form>
             <?php else: ?>
-                <form method="post">
+                <form method="post"><?= csrf_field() ?>
                     <input type="hidden" name="action" value="create_doctor">
                     <div class="mb-3"><label class="form-label">Hospital</label><select class="form-select" name="hospital_id" required>
                         <option value="">Select hospital</option>
@@ -130,7 +130,7 @@ include 'header.php';
                             <td><span class="badge text-bg-<?= $doctor['is_active'] ? 'success' : 'secondary' ?>"><?= $doctor['is_active'] ? 'Active' : 'Inactive' ?></span></td>
                             <td>
                                 <a class="btn btn-sm btn-outline-primary me-2" href="admin_doctors.php?edit_doctor_id=<?= (int) $doctor['id'] ?>">Edit</a>
-                                <form method="post" class="d-inline">
+                                <form method="post" class="d-inline"><?= csrf_field() ?>
                                     <input type="hidden" name="action" value="toggle_doctor">
                                     <input type="hidden" name="user_id" value="<?= (int) $doctor['id'] ?>">
                                     <input type="hidden" name="is_active" value="<?= $doctor['is_active'] ? 0 : 1 ?>">

@@ -15,53 +15,32 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 
     $errors = validate_patient($_POST, $isStaffIntake);
-
-   
-    
+    $patient = $_POST; // keeps what was typed when there is an error
 
     if (!$errors) {
         $params = patient_params($_POST);
         $params[':dob'] = $params[':dob'] ?: null;
-        // Debugging line to check the parameters before insertion
-        if(current_user_role() === 'staff') {
-                $sql = 'INSERT INTO patients (
+        $sql = 'INSERT INTO patients (
                 hospital_id, full_name, mobile, email, dob, age, gender, weight, height, bmi,
                 blood_group, allergies, existing_conditions, current_medications, medical_history,
-                diagnosis, treatment, investigation,o2_saturation, blood_sugar, blood_pressure, visit_date, revisit_date, notes, created_at, in_queue
+                diagnosis, treatment, investigation, o2_saturation, blood_sugar, blood_pressure, visit_date, revisit_date, notes, created_at
             ) VALUES (
                 :hospital_id, :full_name, :mobile, :email, :dob, :age, :gender, :weight, :height, :bmi,
                 :blood_group, :allergies, :existing_conditions, :current_medications, :medical_history,
-                :diagnosis, :treatment, :investigation, :o2_saturation, :blood_sugar, :blood_pressure, :visit_date, :revisit_date, :notes, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP
+                :diagnosis, :treatment, :investigation, :o2_saturation, :blood_sugar, :blood_pressure, :visit_date, :revisit_date, :notes, CURRENT_TIMESTAMP
             )';
-        }
-        else {
-            $params[':in_queue'] = null;
-            
-            $sql = 'INSERT INTO patients (
-                hospital_id, full_name, mobile, email, dob, age, gender, weight, height, bmi,
-                blood_group, allergies, existing_conditions, current_medications, medical_history,
-                diagnosis, treatment, investigation,o2_saturation, blood_sugar, blood_pressure, visit_date, revisit_date, notes, created_at, in_queue
-            ) VALUES (
-                :hospital_id, :full_name, :mobile, :email, :dob, :age, :gender, :weight, :height, :bmi,
-                :blood_group, :allergies, :existing_conditions, :current_medications, :medical_history,
-                :diagnosis, :treatment, :investigation, :o2_saturation, :blood_sugar, :blood_pressure, :visit_date, :revisit_date, :notes, CURRENT_TIMESTAMP, :in_queue
-            )';
-        }
-     
-        
-
         $params[':hospital_id'] = current_hospital_id();
 
         $pdo->prepare($sql)->execute($params);
 
         $patientId = (int) $pdo->lastInsertId();
         flash('success', 'Patient record added successfully.');
-        redirect('view_patients.php?queue=1');
+        redirect($isStaffIntake ? 'add_to_queue.php?id=' . $patientId : 'patient_profile.php?id=' . $patientId);
     }
 }
 
 include 'includes/header.php';
-include 'includes/patient_form_fixed.php';
+include 'includes/patient_form.php';
 include 'includes/footer.php';
 
 ?>

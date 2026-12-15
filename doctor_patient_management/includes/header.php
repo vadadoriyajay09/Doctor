@@ -11,7 +11,7 @@
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
     <link rel="stylesheet" href="assets/css/style.css?v=<?= filemtime(__DIR__ . '/../assets/css/style.css') ?>">
-    <link rel="icon" href="includes/favicon.ico" type="image/x-icon" >
+    <link rel="icon" href="assets/images/favicon.ico" type="image/x-icon" >
 </head>
 <body>
 <?php
@@ -23,9 +23,7 @@ endif;
 <div class="app-shell">
     <?php
     $currentPage = basename($_SERVER['PHP_SELF']);
-    if (is_super_admin_logged_in()) {
-        include __DIR__ . '/admin_sidebar.php';
-    } elseif (is_logged_in()) {
+    if (is_logged_in()) {
         include __DIR__ . '/sidebar.php';
     }
     ?>
@@ -33,16 +31,14 @@ endif;
     <main class="main-content">
         <header class="topbar">
             
+            <button class="btn btn-soft d-lg-none" type="button" id="sidebarToggle" aria-label="Open menu" aria-controls="sidebar"><i class="fa-solid fa-bars"></i></button>
             <div>
-                
                 <div class="eyebrow">Doctor Patient Management</div>
                 <h1><?= e($pageTitle ?? 'Dashboard') ?></h1>
             </div>
             <div class="topbar-actions">
                 <a class="btn btn-outline-secondary btn-sm" href="change_password.php">Change Password</a>
-                <?php if (is_super_admin_logged_in()): ?>
-                    <a class="btn btn-outline-secondary btn-sm" href="admin_logout.php">Logout</a>
-                <?php elseif (is_logged_in()): ?>
+                <?php if (is_logged_in()): ?>
                     <a class="btn btn-outline-secondary btn-sm" href="logout.php">Logout</a>
                 <?php endif; ?>
                 <button class="btn btn-soft" type="button" id="themeToggle" aria-label="Toggle theme"><i class="fa-solid fa-moon"></i></button>

@@ -1,6 +1,6 @@
 <?php
 require_once 'db.php';
-require_login();
+require_clinician();
 
 $patientId = (int) ($_POST['patient_id'] ?? $_GET['patient_id'] ?? 0);
 $stmt = $pdo->prepare('SELECT * FROM patients WHERE id = ? AND hospital_id = ? AND is_deleted = 0');
@@ -94,7 +94,7 @@ include 'includes/header.php';
     </div>
 <?php endif; ?>
 
-<form class="panel needs-validation" method="post" novalidate>
+<form class="panel needs-validation" method="post" novalidate><?= csrf_field() ?>
     <input type="hidden" name="patient_id" value="<?= (int) $patient['id'] ?>">
     <div class="panel-heading">
         <h2>Add Revisit Details</h2>

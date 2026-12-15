@@ -59,7 +59,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     <title>Doctor Login</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link rel="icon" href="includes/favicon.ico" type="image/x-icon" >
+    <link rel="icon" href="assets/images/favicon.ico" type="image/x-icon" >
     <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
     <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css" rel="stylesheet">
@@ -73,11 +73,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             <h1>Medi Patient</h1>
             <p>Secure doctor workspace for patient records, visits, revisits, and clinical follow-up.</p>
         </div>
-        <form class="login-card needs-validation" method="post" novalidate>
+        <form class="login-card needs-validation" method="post" novalidate><?= csrf_field() ?>
             <div class="mb-4">
                 <p class="eyebrow mb-1">Doctor Login</p>
                 <h2>Welcome back</h2>
             </div>
+            <?php if ($flash = consume_flash()): ?>
+                <div class="alert alert-<?= e($flash['type']) ?>"><?= e($flash['message']) ?></div>
+            <?php endif; ?>
             <?php if ($error): ?>
                 <div class="alert alert-danger"><?= e($error) ?></div>
             <?php endif; ?>
@@ -108,6 +111,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             <button class="btn btn-primary w-100" type="submit">
                 <i class="fa-solid fa-shield-heart me-2"></i>Sign in
             </button>
+            <p class="text-center mt-3 mb-0"><a href="forgot_password.php">Forgot password?</a></p>
+            <p class="text-center mt-2 mb-0"><a href="patient_login.php">I am a patient</a></p>
         </form>
     </section>
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>

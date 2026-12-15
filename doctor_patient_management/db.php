@@ -1,30 +1,7 @@
 <?php
 declare(strict_types=1);
 
-session_start();
-
-define('DB_HOST', 'server51.dnsbootclub.com');
-define('DB_NAME', 'medipati_medipatient');
-define('DB_USER', 'medipati_medipatient');
-define('DB_PASS', 'PT9581@@');
-
-// define('SUPER_ADMIN_USERNAME', 'admin123');
-// define('SUPER_ADMIN_PASSWORD_HASH', '$2y$10$VIFdXBZjqqOTZ.1xKGfbx.ZFKyE0EKoXWJmufn6fm5FP5oVCj.6nO');
-
-try {
-    $pdo = new PDO(
-        'mysql:host=' . DB_HOST . ';dbname=' . DB_NAME . ';charset=utf8mb4',
-        DB_USER,
-        DB_PASS,
-        [
-            PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
-            PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
-            PDO::ATTR_EMULATE_PREPARES => false,
-        ]
-    );
-} catch (PDOException $e) {
-    die('Database connection failed. Update db.php with your MySQL credentials.');
-}
+require_once __DIR__ . '/lib/bootstrap.php';
 
 function e(?string $value): string
 {
@@ -58,7 +35,7 @@ function authenticate_super_admin(string $username, string $password): bool
 
         return $row && password_verify($password, (string) $row['password_hash']);
     } catch (PDOException $e) {
-        return $username === SUPER_ADMIN_USERNAME && password_verify($password, SUPER_ADMIN_PASSWORD_HASH);
+        return false;
     }
 }
 
@@ -67,6 +44,21 @@ function require_login(): void
     if (!is_logged_in()) {
         redirect('login.php');
     }
+
+    // Re-read the account so a deactivated user or changed role applies at once.
+    $stmt = db()->prepare('SELECT u.role, u.is_active, h.is_active AS hospital_active
+        FROM users u INNER JOIN hospitals h ON h.id = u.hospital_id
+        WHERE u.id = ? AND u.hospital_id = ? LIMIT 1');
+    $stmt->execute([(int) $_SESSION['user_id'], current_hospital_id()]);
+    $account = $stmt->fetch();
+
+    if (!$account || !(int) $account['is_active'] || !(int) $account['hospital_active']) {
+        $_SESSION = [];
+        session_regenerate_id(true);
+        redirect('login.php');
+    }
+
+    $_SESSION['role'] = $account['role'];
 }
 
 function require_super_admin_login(): void
@@ -92,9 +84,25 @@ function current_user_role(): string
     return (string) ($_SESSION['role'] ?? 'staff');
 }
 
+/** Doctors and clinic admins: clinical records, deletion, settings, staff. */
+function is_clinician(): bool
+{
+    return in_array(current_user_role(), ['doctor', 'admin'], true);
+}
+
+function require_clinician(): void
+{
+    require_login();
+
+    if (!is_clinician()) {
+        flash('danger', 'Only doctors or clinic admins can do this.');
+        redirect('index.php');
+    }
+}
+
 function can_manage_staff(): bool
 {
-    return current_user_role() === 'doctor' || is_super_admin_logged_in();
+    return is_logged_in() && is_clinician();
 }
 
 function require_staff_manager(): void
@@ -102,7 +110,7 @@ function require_staff_manager(): void
     require_login();
 
     if (!can_manage_staff()) {
-        flash('danger', 'Only doctors or super admins can manage staff users.');
+        flash('danger', 'Only doctors or clinic admins can manage staff users.');
         redirect('index.php');
     }
 }
@@ -119,8 +127,8 @@ function sidebar_counts(PDO $pdo): array
     $stmt->execute([$hospitalId]);
     $users = (int) $stmt->fetchColumn();
 
-    $stmt = $pdo->prepare('SELECT COUNT(*) FROM patients WHERE hospital_id = ? AND is_deleted = 0  AND (in_queue IS NOT NULL )');
-    $stmt->execute([$hospitalId]);
+    $stmt = $pdo->prepare("SELECT COUNT(*) FROM queue_tokens WHERE hospital_id = ? AND token_date = ? AND status IN ('waiting', 'consulting')");
+    $stmt->execute([$hospitalId, date('Y-m-d')]);
     $queue = (int) $stmt->fetchColumn();
 
     return ['users' => $users, 'queue' => $queue];
@@ -243,10 +251,10 @@ function validate_patient(array $data, bool $isStaffIntake = false): array
 
 function patient_params(array $data): array
 {
-    $age = calculate_age($data['dob'] ?? null)??$data['age'];
+    $age = calculate_age($data['dob'] ?? null) ?? (is_numeric($data['age'] ?? '') ? (int) $data['age'] : null);
     
     $bmi = calculate_bmi($data['weight'] ?? 0, $data['height'] ?? 0);
-    $fullname = trim(($data['first_name'] ?? '') . ' ' . ($data['middle_name'] ?? '') . ' ' . ($data['last_name'] ?? ''));
+    $fullname = trim((string) preg_replace('/\s+/', ' ', ($data['first_name'] ?? '') . ' ' . ($data['middle_name'] ?? '') . ' ' . ($data['last_name'] ?? '')));
 
     return [
         ':full_name' => $fullname,
@@ -293,33 +301,4 @@ function patient_status(?string $revisitDate): array
     }
 
     return ['Overdue', 'danger'];
-}
-
-function change_password(string $currentPassword, string $newPassword): bool
-{
-    global $pdo;
-
-    if (!is_logged_in()) {
-        return false;
-    }
-
-    $userId = (int) $_SESSION['user_id'];
-
-    try {
-        $stmt = $pdo->prepare('SELECT password_hash FROM users WHERE id = ? AND is_active = 1 LIMIT 1');
-        $stmt->execute([$userId]);
-        $row = $stmt->fetch();
-
-        if (!$row || !password_verify($currentPassword, (string) $row['password_hash'])) {
-            return false;
-        }
-
-        $newHash = password_hash($newPassword, PASSWORD_DEFAULT);
-        $updateStmt = $pdo->prepare('UPDATE users SET password_hash = ? WHERE id = ?');
-        $updateStmt->execute([$newHash, $userId]);
-
-        return true;
-    } catch (PDOException $e) {
-        return false;
-    }
 }

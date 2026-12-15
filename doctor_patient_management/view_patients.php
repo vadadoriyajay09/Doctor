@@ -2,14 +2,14 @@
 require_once 'db.php';
 require_login();
 
-$queueView = ($_GET['queue'] ?? '') === '1';
-$pageTitle = $queueView ? "Today's Queue" : "View Patients";
+// Old links to the queue.
+if (($_GET['queue'] ?? '') === '1') {
+    redirect('queue.php');
+}
+
+$pageTitle = 'View Patients';
 $where = ['hospital_id = :hospital_id', 'is_deleted = 0'];
 $params = [':hospital_id' => current_hospital_id()];
-
-if ($queueView) {
-    $where[] = '(in_queue IS NOT NULL)';
-}
 
 if (($search = trim($_GET['search'] ?? '')) !== '') {
     $pattern = '%' . implode('%', str_split(strtolower($search))) . '%';
@@ -46,11 +46,6 @@ $allowedSort = ['id', 'full_name', 'mobile', 'visit_date', 'revisit_date'];
 $sort = in_array($_GET['sort'] ?? '', $allowedSort, true) ? $_GET['sort'] : 'id';
 $order = strtoupper($_GET['order'] ?? 'DESC') === 'ASC' ? 'ASC' : 'DESC';
 
-if ($queueView) {
-    $sort = 'in_queue';
-    $order = 'Asc';
-}
-
 // Pagination logic
 $allowedLimits = [10, 25, 50, 100];
 $limit = isset($_GET['limit']) && in_array((int)$_GET['limit'], $allowedLimits) ? (int)$_GET['limit'] : 50;
@@ -82,8 +77,8 @@ include 'includes/header.php';
 <div class="unified-card">
     <div class="unified-header">
         <h2>
-            <i class="fa-solid <?= $queueView ? 'fa-clipboard-list' : 'fa-users' ?>" style="color: #0ea5e9;"></i>
-            <?= $queueView ? 'Today\'s Queue' : 'Patient Records' ?>
+            <i class="fa-solid fa-users" style="color: #0ea5e9;"></i>
+            Patient Records
         </h2>
         <a class="unified-btn unified-btn-primary shadow-sm" href="add_patient.php">
             <i class="fa-solid fa-plus me-2"></i> Add Patient
@@ -108,12 +103,9 @@ include 'includes/header.php';
             <div class="d-flex align-items-end gap-2">
                 <button class="unified-btn unified-btn-secondary" type="submit">Filter</button>
                 <?php if (!empty($_GET['search']) || !empty($_GET['limit']) && $_GET['limit'] != 50): ?>
-                    <a class="unified-btn unified-btn-secondary" href="<?= $queueView ? 'view_patients.php?queue=1' : 'view_patients.php' ?>">Clear</a>
+                    <a class="unified-btn unified-btn-secondary" href="view_patients.php">Clear</a>
                 <?php endif; ?>
             </div>
-            <?php if ($queueView): ?>
-                <input type="hidden" name="queue" value="1">
-            <?php endif; ?>
         </form>
         
         <!-- DataTables Buttons will be moved here by JS -->
@@ -154,13 +146,14 @@ include 'includes/header.php';
                     <td class="text-end">
                         <div class="d-flex justify-content-end gap-1">
                             <a class="action-icon view" title="View Profile" href="patient_profile.php?id=<?= (int) $patient['id'] ?>"><i class="fa-solid fa-eye"></i></a>
-                            <?php if(current_user_role() === 'staff' && $patient['in_queue'] === null){ ?>
-                                <a class="action-icon add-revisit" title="Add to Queue" href="add_to_queue.php?id=<?= (int) $patient['id'] ?>"><i class="fa-solid fa-plus"></i></a>
-                            <?php }else if(current_user_role() === 'doctor'){ ?>
+                            <a class="action-icon add-revisit" title="Give today's token" href="add_to_queue.php?id=<?= (int) $patient['id'] ?>"><i class="fa-solid fa-ticket"></i></a>
+                            <?php if (is_clinician()) { ?>
                                 <a class="action-icon add-revisit" title="Add Revisit" href="add_revisit.php?patient_id=<?= (int) $patient['id'] ?>"><i class="fa-solid fa-calendar-plus"></i></a>
                             <?php } ?>
                             <a class="action-icon edit" title="Edit Patient" href="edit_patient.php?id=<?= (int) $patient['id'] ?>"><i class="fa-solid fa-pen"></i></a>
+                            <?php if (is_clinician()): ?>
                             <button class="action-icon delete delete-btn" title="Delete Patient" data-id="<?= (int) $patient['id'] ?>" data-name="<?= e($patient['full_name']) ?>" data-bs-toggle="modal" data-bs-target="#deleteModal"><i class="fa-solid fa-trash"></i></button>
+                            <?php endif; ?>
                         </div>
                     </td>
                 </tr>
@@ -226,7 +219,7 @@ document.addEventListener('DOMContentLoaded', function() {
 
 <div class="modal fade" id="deleteModal" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
-        <form class="modal-content" method="post" action="delete_patient.php">
+        <form class="modal-content" method="post" action="delete_patient.php"><?= csrf_field() ?>
             <div class="modal-header">
                 <h5 class="modal-title">Confirm Delete</h5>
                 <button type="button" class="btn-close" data-bs-dismiss="modal"></button>

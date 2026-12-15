@@ -2,6 +2,11 @@
 
 This document is a complete specification of planned features and architectural updates for `doctor_patient_management`. It is written so any developer or AI assistant can immediately understand and implement these features without additional context.
 
+> **Status, 15 December 2026:** all of sections 2 and 3 are built. See `README.md`. Differences from this plan:
+> - SMS uses SMS Gateway for Android (your own phone and SIM), not Fast2SMS, Twilio or OpenSMS. See `docs/SMS_SETUP.md`.
+> - Staff and doctors can skip a walk-in OTP by giving a reason. Patients cannot.
+> - `patient_form_fixed.php` was in use, so it was renamed to `patient_form.php` and replaced the unused older form.
+
 ---
 
 ## 1. Current System Summary

@@ -103,7 +103,7 @@ include 'includes/header.php';
 
 <div class="panel">
     <h2 class="mb-4">Change Password</h2>
-    <form method="post" >
+    <form method="post" ><?= csrf_field() ?>
         <div class="mb-3 password-container">
             <label for="current_password" class="form-label">Current Password</label>
             <input type="password" class="form-control" id="current_password" name="current_password" required placeholder="Enter current password" >

@@ -39,11 +39,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 
     $errors = validate_patient($_POST, $isStaffIntake);
+    $patient = array_merge($patient, $_POST); // keeps what was typed when there is an error
 
     if (!$errors) {
         $params = patient_params($_POST);
         $params[':id'] = $id;
-        $params[':in_queue'] = null; 
         $params[':age'] = $params[':age'] ?: null;
         $params[':dob'] = $params[':dob'] ?: null;
         $sql = "UPDATE patients SET
@@ -52,7 +52,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             allergies = :allergies, existing_conditions = :existing_conditions, current_medications = :current_medications,
             medical_history = :medical_history, diagnosis = :diagnosis, treatment = :treatment,
             investigation = :investigation, o2_saturation = :o2_saturation, blood_sugar = :blood_sugar, blood_pressure = :blood_pressure, visit_date = :visit_date, revisit_date = :revisit_date,
-            notes = :notes, updated_at = CURRENT_TIMESTAMP, in_queue = :in_queue
+            notes = :notes, updated_at = CURRENT_TIMESTAMP
             WHERE id = :id AND hospital_id = :hospital_id AND is_deleted = 0";
         $params[':hospital_id'] = current_hospital_id();
         $pdo->prepare($sql)->execute($params);
@@ -62,6 +62,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 }
 
 include 'includes/header.php';
-include 'includes/patient_form_fixed.php';
+include 'includes/patient_form.php';
 include 'includes/footer.php';
 ?>

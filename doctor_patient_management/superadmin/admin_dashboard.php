@@ -90,7 +90,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 }
 
-$stmt = $pdo->prepare('SELECT h.id, h.name, h.code, h.subscription_plan, h.subscription_status, h.subscription_expires_at, h.is_active, COUNT(u.id) AS user_count FROM hospitals h LEFT JOIN users u ON u.hospital_id = h.id GROUP BY h.id ORDER BY h.created_at DESC');
+$stmt = $pdo->prepare('SELECT h.id, h.name, h.code, h.subscription_plan, h.subscription_status, h.subscription_expires_at, h.is_active, (SELECT COUNT(*) FROM users u WHERE u.hospital_id = h.id) AS user_count FROM hospitals h ORDER BY h.created_at DESC');
 $stmt->execute();
 $hospitals = $stmt->fetchAll();
 

@@ -1,4 +1,5 @@
 <aside class="sidebar" id="sidebar">
+    <button class="sidebar-collapse-toggle" type="button" id="sidebarCollapseBtn" aria-label="Collapse or expand the sidebar" title="Collapse or expand the sidebar"><i class="fa-solid fa-chevron-left"></i></button>
     <div class="brand">
         <div class="brand-icon"><i class="fa-solid fa-shield-halved"></i></div>
         <div class="brand-copy">

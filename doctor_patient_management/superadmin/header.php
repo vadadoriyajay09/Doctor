@@ -24,15 +24,15 @@ endif;
     if (is_super_admin_logged_in()) {
         include '../includes/admin_sidebar.php';
     } elseif (is_logged_in()) {
-        include __DIR__ . '/sidebar.php';
+        include '../includes/sidebar.php';
     }
     ?>
 
     <main class="main-content">
         <header class="topbar">
             
+            <button class="btn btn-soft d-lg-none" type="button" id="sidebarToggle" aria-label="Open menu" aria-controls="sidebar"><i class="fa-solid fa-bars"></i></button>
             <div>
-                
                 <div class="eyebrow">Doctor Patient Management</div>
                 <h1><?= e($pageTitle ?? 'Dashboard') ?></h1>
             </div>

@@ -1,6 +1,6 @@
 <?php
 require_once 'db.php';
-require_login();
+require_clinician();
 
 $id = (int) ($_GET['id'] ?? 0);
 $patientId = (int) ($_GET['patient_id'] ?? 0);
@@ -107,7 +107,7 @@ include 'includes/header.php';
     </div>
 <?php endif; ?>
 
-<form class="panel needs-validation" method="post" novalidate>
+<form class="panel needs-validation" method="post" novalidate><?= csrf_field() ?>
     <div class="panel-heading">
         <h2>Edit Revisit Details</h2>
     </div>

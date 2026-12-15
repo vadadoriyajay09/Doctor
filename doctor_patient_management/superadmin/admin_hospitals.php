@@ -54,7 +54,7 @@ include 'header.php';
     <div class="col-xl-4">
         <div class="panel">
             <div class="panel-heading"><h2>Create Hospital</h2></div>
-            <form method="post">
+            <form method="post"><?= csrf_field() ?>
                 <input type="hidden" name="action" value="create_hospital">
                 <div class="mb-3"><label class="form-label">Hospital Name</label><input class="form-control" name="hospital_name" required></div>
                 <div class="mb-3"><label class="form-label">Hospital Code</label><input class="form-control" name="hospital_code" required></div>
@@ -75,7 +75,7 @@ include 'header.php';
                     <tbody>
                     <?php foreach ($hospitals as $hospital): ?>
                         <tr>
-                            <form method="post">
+                            <form method="post"><?= csrf_field() ?>
                                 <input type="hidden" name="action" value="update_hospital">
                                 <input type="hidden" name="hospital_id" value="<?= (int) $hospital['id'] ?>">
                                 <td><?= e($hospital['name']) ?></td>

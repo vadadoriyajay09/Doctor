@@ -19,6 +19,22 @@ $stmt = $pdo->prepare('SELECT * FROM patient_revisits WHERE patient_id = ? AND h
 $stmt->execute([$id, current_hospital_id()]);
 $revisitHistory = $stmt->fetchAll();
 
+$stmt = $pdo->prepare("SELECT r.id, r.rx_date, r.diagnosis, COALESCE(NULLIF(u.full_name, ''), u.username) AS doctor_name
+    FROM prescriptions r INNER JOIN users u ON u.id = r.doctor_id WHERE r.patient_id = ? AND r.hospital_id = ? ORDER BY r.rx_date DESC, r.id DESC");
+$stmt->execute([$id, current_hospital_id()]);
+$prescriptions = $stmt->fetchAll();
+
+$stmt = $pdo->prepare('SELECT id, bill_number, bill_date, total, payment_mode, is_cancelled FROM bills WHERE patient_id = ? AND hospital_id = ? ORDER BY id DESC');
+$stmt->execute([$id, current_hospital_id()]);
+$bills = $stmt->fetchAll();
+
+$stmt = $pdo->prepare('SELECT * FROM patient_documents WHERE patient_id = ? AND hospital_id = ? AND is_deleted = 0 ORDER BY id DESC');
+$stmt->execute([$id, current_hospital_id()]);
+$documents = $stmt->fetchAll();
+
+$reminder = $patient['revisit_date'] ? whatsapp_url($patient['mobile'], sprintf('Hello %s, this is a reminder from %s. Your next visit is on %s.',
+    $patient['full_name'], current_hospital_name(), display_date($patient['revisit_date']))) : null;
+
 include 'includes/header.php';
 ?>
 <article class="unified-card profile-hero" style="padding: 32px; display: flex; flex-wrap: wrap; align-items: center; gap: 24px; margin-bottom: 2rem;">
@@ -34,7 +50,15 @@ include 'includes/header.php';
     </div>
     <div class="profile-actions" style="display: flex; gap: 12px; flex-wrap: wrap;">
         <button class="unified-btn unified-btn-secondary" onclick="window.print()"><i class="fa-solid fa-print me-2"></i>Print Record</button>
-        <a class="unified-btn unified-btn-primary" href="add_revisit.php?patient_id=<?= (int) $patient['id'] ?>"><i class="fa-solid fa-notes-medical me-2"></i>Add Revisit</a>
+        <a class="unified-btn unified-btn-primary" href="add_to_queue.php?id=<?= (int) $patient['id'] ?>"><i class="fa-solid fa-ticket me-2"></i>Give Token</a>
+        <?php if (is_clinician()): ?>
+        <a class="unified-btn unified-btn-primary" href="prescription_form.php?patient_id=<?= (int) $patient['id'] ?>"><i class="fa-solid fa-prescription me-2"></i>Prescription</a>
+        <a class="unified-btn unified-btn-secondary" href="add_revisit.php?patient_id=<?= (int) $patient['id'] ?>"><i class="fa-solid fa-notes-medical me-2"></i>Add Revisit</a>
+        <?php endif; ?>
+        <a class="unified-btn unified-btn-secondary" href="bill_form.php?patient_id=<?= (int) $patient['id'] ?>"><i class="fa-solid fa-receipt me-2"></i>New Bill</a>
+        <?php if ($reminder): ?>
+        <a class="unified-btn unified-btn-secondary" href="<?= e($reminder) ?>" target="_blank" rel="noopener"><i class="fa-brands fa-whatsapp me-2"></i>Revisit Reminder</a>
+        <?php endif; ?>
         <a class="unified-btn unified-btn-secondary" href="edit_patient.php?id=<?= (int) $patient['id'] ?>"><i class="fa-solid fa-pen me-2"></i>Edit Profile</a>
     </div>
 </article>
@@ -71,12 +95,15 @@ include 'includes/header.php';
         </div>
     <?php endforeach; ?>
 </div>
+<?php include 'includes/profile_records.php'; ?>
 <section class="unified-card mt-4">
     <div class="unified-header">
         <h2><i class="fa-solid fa-clock-rotate-left" style="color: #f59e0b;"></i> Patient Revisit History</h2>
+        <?php if (is_clinician()): ?>
         <a class="unified-btn unified-btn-primary" href="add_revisit.php?patient_id=<?= (int) $patient['id'] ?>">
             <i class="fa-solid fa-plus me-2"></i>Add Revisit Details
         </a>
+        <?php endif; ?>
     </div>
     <div class="history-timeline" style="padding: 24px;">
         <?php foreach ($revisitHistory as $visit): ?>
@@ -87,9 +114,11 @@ include 'includes/header.php';
                 <div>
                     <div class="d-flex justify-content-between align-items-start mb-3">
                         <h3 class="mb-0" style="color: #0f172a; font-size: 18px; font-weight: 700;"><?= e($visit['diagnosis']) ?></h3>
+                        <?php if (is_clinician()): ?>
                         <a href="edit_revisit.php?id=<?= (int)$visit['id'] ?>&patient_id=<?= (int)$patient['id'] ?>" class="unified-btn unified-btn-secondary" style="height: 32px; font-size: 13px;" title="Edit Revisit">
                             <i class="fa-solid fa-pen me-2"></i> Edit
                         </a>
+                        <?php endif; ?>
                     </div>
                     <div class="history-meta" style="display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 16px;">
                         <?php if ($visit['next_revisit_date']): ?>
@@ -130,49 +159,4 @@ include 'includes/header.php';
     </div>
 </section>
 
-<div class="modal fade" id="revisitModal" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog modal-lg modal-dialog-centered">
-        <form class="modal-content needs-validation" method="post" action="add_revisit.php" novalidate>
-            <div class="modal-header">
-                <h5 class="modal-title">Add Revisit Details</h5>
-                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
-            </div>
-            <div class="modal-body">
-                <input type="hidden" name="patient_id" value="<?= (int) $patient['id'] ?>">
-                <div class="row g-3">
-                    <div class="col-md-6">
-                        <label class="form-label">Revisit Visit Date</label>
-                        <input class="form-control" type="date" name="revisit_visit_date" value="<?= e(date('Y-m-d')) ?>" required>
-                        <div class="invalid-feedback">Revisit date is required.</div>
-                    </div>
-                    <div class="col-md-6">
-                        <label class="form-label">Next Revisit Date</label>
-                        <input class="form-control" type="date" name="next_revisit_date">
-                    </div>
-                    <div class="col-12">
-                        <label class="form-label">Diagnosis</label>
-                        <input class="form-control" name="revisit_diagnosis" required>
-                        <div class="invalid-feedback">Diagnosis is required.</div>
-                    </div>
-                    <div class="col-md-6">
-                        <label class="form-label">Treatment</label>
-                        <textarea class="form-control" name="revisit_treatment" rows="4"></textarea>
-                    </div>
-                    <div class="col-md-6">
-                        <label class="form-label">Prescription</label>
-                        <textarea class="form-control" name="revisit_prescription" rows="4"></textarea>
-                    </div>
-                    <div class="col-12">
-                        <label class="form-label">Notes</label>
-                        <textarea class="form-control" name="revisit_notes" rows="3"></textarea>
-                    </div>
-                </div>
-            </div>
-            <div class="modal-footer">
-                <button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancel</button>
-                <button type="submit" class="btn btn-primary"><i class="fa-solid fa-floppy-disk me-2"></i>Save Revisit</button>
-            </div>
-        </form>
-    </div>
-</div>
 <?php include 'includes/footer.php'; ?>

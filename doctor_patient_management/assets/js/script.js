@@ -19,13 +19,7 @@
 
         if (sidebarToggle && sidebar) {
             sidebarToggle.addEventListener('click', function () {
-                if (window.matchMedia('(max-width: 991px)').matches) {
-                    appShell.classList.toggle('sidebar-open');
-                    return;
-                }
-
-                appShell.classList.toggle('sidebar-collapsed');
-                localStorage.setItem('caredesk-sidebar', appShell.classList.contains('sidebar-collapsed') ? 'collapsed' : 'expanded');
+                appShell.classList.toggle('sidebar-open');
             });
         }
 
@@ -48,6 +42,17 @@
                 localStorage.setItem('caredesk-theme', document.body.classList.contains('dark-mode') ? 'dark' : 'light');
             });
         }
+
+        // Stops a double click from saving the same form twice.
+        document.querySelectorAll('form[data-once]').forEach(function (form) {
+            form.addEventListener('submit', function (event) {
+                if (form.dataset.sent) { event.preventDefault(); return; }
+                form.dataset.sent = '1';
+            });
+        });
+        window.addEventListener('pageshow', function () {
+            document.querySelectorAll('form[data-once]').forEach(function (form) { delete form.dataset.sent; });
+        });
 
         document.querySelectorAll('.needs-validation').forEach(function (form) {
             form.addEventListener('submit', function (event) {
@@ -99,7 +104,7 @@
         });
         calculateBmi();
 
-        const patientsTable = $('#patientsTable');
+        const patientsTable = window.jQuery ? $('#patientsTable') : null; // the login page has no jQuery
 
         if (window.jQuery && patientsTable.length && patientsTable.find('tbody tr.patient-row').length) {
             const dt = patientsTable.DataTable({

@@ -1,6 +1,6 @@
 <?php
 require_once 'db.php';
-require_login();
+require_clinician();
 
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     redirect('view_patients.php');

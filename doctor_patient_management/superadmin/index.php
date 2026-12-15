@@ -32,7 +32,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     <link href="../assets/css/style.css" rel="stylesheet">
 </head>
 <body class="login-body">
-    <form class="login-card login-table-card" method="post">
+    <form class="login-card login-table-card" method="post"><?= csrf_field() ?>
         <h2 class="mb-2">Super Admin Login</h2>
         <p class="text-muted mb-4">Static developer access for subscription and hospital management.</p>
         <?php if ($error): ?><div class="alert alert-danger"><?= e($error) ?></div><?php endif; ?>
@@ -41,7 +41,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             <tbody>
                 <tr>
                     <th scope="row" class="text-start pe-3">Username</th>
-                    <td><input class="form-control" name="username" value="" required></td>
+                    <td><input class="form-control" name="username" required></td>
                 </tr>
                 <tr>
                     <th scope="row" class="text-start pe-3">Password</th>
