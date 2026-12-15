@@ -23,10 +23,16 @@ header('Cache-Control: private, no-store');
 <nav class="toolbar"><?= $toolbar ?></nav>
 <article class="sheet">
     <header class="letterhead">
-        <div>
-            <h1><?= e($hospital['name']) ?></h1>
-            <?php if ($hospital['address']): ?><p><?= nl2br(e($hospital['address'])) ?></p><?php endif; ?>
-            <?php if ($hospital['contact_mobile']): ?><p>Phone: <?= e($hospital['contact_mobile']) ?></p><?php endif; ?>
+        <div style="display:flex;align-items:center;gap:14px;">
+            <?php if (!empty($hospital['logo_path'])): ?>
+                <img src="<?= e($hospital['logo_path']) ?>" alt="Logo" style="max-height:60px;max-width:120px;object-fit:contain;">
+            <?php endif; ?>
+            <div>
+                <h1><?= e($hospital['name']) ?></h1>
+                <?php if ($hospital['address']): ?><p><?= nl2br(e($hospital['address'])) ?></p><?php endif; ?>
+                <?php if ($hospital['contact_mobile']): ?><p>Phone: <?= e($hospital['contact_mobile']) ?></p><?php endif; ?>
+                <?php if (!empty($hospital['email'])): ?><p>Email: <?= e($hospital['email']) ?></p><?php endif; ?>
+            </div>
         </div>
         <?php if ($isRx): ?>
             <div class="doctor">

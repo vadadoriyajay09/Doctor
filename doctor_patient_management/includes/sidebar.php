@@ -1,7 +1,22 @@
+<?php
+$sidebarHospital = function_exists('find_hospital') ? find_hospital(current_hospital_id()) : null;
+$sidebarUserPhoto = null;
+if (isset($pdo, $_SESSION['user_id'])) {
+    $uStmt = $pdo->prepare('SELECT profile_image FROM users WHERE id = ? LIMIT 1');
+    $uStmt->execute([(int) $_SESSION['user_id']]);
+    $sidebarUserPhoto = $uStmt->fetchColumn() ?: null;
+}
+?>
 <aside class="sidebar" id="sidebar">
     <button class="sidebar-collapse-toggle" type="button" id="sidebarCollapseBtn" aria-label="Collapse or expand the sidebar" title="Collapse or expand the sidebar"><i class="fa-solid fa-chevron-left"></i></button>
     <div class="brand">
-        <div class="brand-icon"><i class="fa-solid fa-hospital-user"></i></div>
+        <div class="brand-icon" style="overflow:hidden;">
+            <?php if (!empty($sidebarHospital['logo_path'])): ?>
+                <img src="<?= e($sidebarHospital['logo_path']) ?>" alt="Logo" style="width:100%;height:100%;object-fit:contain;background:#fff;border-radius:8px;padding:2px;">
+            <?php else: ?>
+                <i class="fa-solid fa-hospital-user"></i>
+            <?php endif; ?>
+        </div>
         <div class="brand-copy">
             <span><?= e(current_hospital_name()) ?></span>
             <small><?= e(ucfirst(current_user_role())) ?> Workspace</small>
@@ -9,8 +24,12 @@
     </div>
 
     <div class="sidebar-profile">
-        <div class="profile-avatar">
-            <?= e(strtoupper(substr($_SESSION['full_name'] ?? $_SESSION['username'] ?? 'U', 0, 2))) ?>
+        <div class="profile-avatar" style="overflow:visible;">
+            <?php if (!empty($sidebarUserPhoto)): ?>
+                <img src="<?= e($sidebarUserPhoto) ?>" alt="Profile" style="width:100%;height:100%;border-radius:50%;object-fit:cover;">
+            <?php else: ?>
+                <?= e(strtoupper(substr($_SESSION['full_name'] ?? $_SESSION['username'] ?? 'U', 0, 2))) ?>
+            <?php endif; ?>
             <span class="online-dot"></span>
         </div>
         <div class="profile-info">
@@ -56,6 +75,9 @@
             <i class="fa-solid fa-user-gear"></i><span>Manage Staff</span>
         </a>
         <?php endif; ?>
+        <a class="nav-link <?= ($currentPage ?? '') === 'profile.php' ? 'active' : '' ?>" href="profile.php">
+            <i class="fa-solid fa-id-badge"></i><span>My Profile</span>
+        </a>
         <a class="nav-link" href="logout.php">
             <i class="fa-solid fa-right-from-bracket"></i><span>Logout</span>
         </a>

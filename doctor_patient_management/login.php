@@ -6,9 +6,17 @@ if (is_logged_in()) {
 }
 
 $error = '';
+$token = trim($_GET['t'] ?? $_POST['t'] ?? '');
+$hospital = null;
 
-if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    $hospitalCode = trim($_POST['hospital_code'] ?? '');
+if ($token !== '') {
+    $hStmt = $pdo->prepare('SELECT id, name, tagline, code, logo_path FROM hospitals WHERE login_token = ? AND is_active = 1 LIMIT 1');
+    $hStmt->execute([$token]);
+    $hospital = $hStmt->fetch() ?: null;
+}
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && $hospital) {
+    $hospitalCode = $hospital['code'];
     $username = trim($_POST['username'] ?? '');
     $password = $_POST['password'] ?? '';
 
@@ -66,14 +74,32 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     <link href="assets/css/style.css" rel="stylesheet">
 </head>
 <body class="login-body">
-    <section class="login-panel">
-        <div class="login-art">
-            <!-- <img src="assets/images/logo.png" alt="Doctor Login Illustration" class="img-fluid" style="max-width: 00px; margin-bottom: 20px;"> -->
-            <i class="fa-solid fa-heart-pulse"></i>
-            <h1>Medi Patient</h1>
-            <p>Secure doctor workspace for patient records, visits, revisits, and clinical follow-up.</p>
+    <section class="login-panel" style="max-width:1390px;width:92%;min-height:90vh;">
+        <div class="login-art" style="display:flex;flex-direction:column;justify-content:space-between;align-items:center;text-align:center;">
+            <div style="flex:1;display:flex;align-items:center;justify-content:center;width:100%;padding:12px 0;">
+                <?php if ($hospital && !empty($hospital['logo_path'])): ?>
+                    <img src="<?= e($hospital['logo_path']) ?>" alt="<?= e($hospital['name']) ?>" style="max-width:100%;max-height:55vh;width:auto;height:auto;object-fit:contain;border-radius:12px;">
+                <?php else: ?>
+                    <i class="fa-solid fa-heart-pulse"></i>
+                <?php endif; ?>
+            </div>
+            <div style="width:100%;text-align:center;margin-top:auto;">
+                <h1><?= e($hospital ? $hospital['name'] : 'Medi Patient') ?></h1>
+                <p class="mb-0" style="text-align:center;margin:0 auto;"><?= e(!empty($hospital['tagline']) ? $hospital['tagline'] : 'The modern workspace for seamless patient care.') ?></p>
+            </div>
         </div>
+        <?php if (!$hospital): ?>
+            <div class="login-card">
+                <div class="mb-3">
+                    <p class="eyebrow mb-1">Access Restricted</p>
+                    <h2>Clinic Link Required</h2>
+                </div>
+                <div class="alert alert-warning mb-3">Invalid or missing clinic login link. Please use the dedicated login URL provided by your administrator.</div>
+                <p class="text-center mb-0"><a href="patient_login.php">I am a patient</a></p>
+            </div>
+        <?php else: ?>
         <form class="login-card needs-validation" method="post" novalidate><?= csrf_field() ?>
+            <input type="hidden" name="t" value="<?= e($token) ?>">
             <div class="mb-4">
                 <p class="eyebrow mb-1">Doctor Login</p>
                 <h2>Welcome back</h2>
@@ -88,7 +114,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 <label class="form-label">Hospital Code</label>
                 <div class="input-group">
                     <span class="input-group-text"><i class="fa-solid fa-hospital"></i></span>
-                    <input type="text" name="hospital_code" class="form-control" required>
+                    <input type="text" name="hospital_code" class="form-control" value="<?= e($hospital['code']) ?>" readonly required>
                     <div class="invalid-feedback">Enter your hospital code.</div>
                 </div>
             </div>
@@ -114,6 +140,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             <p class="text-center mt-3 mb-0"><a href="forgot_password.php">Forgot password?</a></p>
             <p class="text-center mt-2 mb-0"><a href="patient_login.php">I am a patient</a></p>
         </form>
+        <?php endif; ?>
     </section>
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
     <script src="assets/js/script.js"></script>
