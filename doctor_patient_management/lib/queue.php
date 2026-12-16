@@ -5,7 +5,7 @@ declare(strict_types=1);
 function clinic_doctors(int $hospitalId): array
 {
     $stmt = db()->prepare("SELECT id, COALESCE(NULLIF(full_name, ''), username) AS name
-        FROM users WHERE hospital_id = ? AND role = 'doctor' AND is_active = 1 ORDER BY id");
+        FROM users WHERE hospital_id = ? AND (role = 'doctor' OR (role = 'admin' AND is_also_doctor = 1)) AND is_active = 1 ORDER BY id");
     $stmt->execute([$hospitalId]);
     return $stmt->fetchAll();
 }
@@ -70,6 +70,14 @@ function current_token_number(array $tokens): ?int
         }
     }
     return null;
+}
+
+/** True while today's patients are still waiting for this doctor. */
+function has_open_tokens(int $doctorId): bool
+{
+    $stmt = db()->prepare("SELECT COUNT(*) FROM queue_tokens WHERE doctor_id = ? AND token_date = ? AND status IN ('waiting', 'consulting')");
+    $stmt->execute([$doctorId, date('Y-m-d')]);
+    return (int) $stmt->fetchColumn() > 0;
 }
 
 function token_scope(int $doctorId): string

@@ -2,7 +2,7 @@
 $patient = $patient ?? [];
 $errors = $errors ?? [];
 $actionLabel = $actionLabel ?? 'Save Patient Record';
-$isStaffIntake = in_array(current_user_role(), ['staff', 'receptionist'], true);
+$isStaffIntake = !is_clinician();
 $requireClinicalFields = !$isStaffIntake;
 ?>
 
@@ -266,7 +266,7 @@ body.dark-mode .form-control, body.dark-mode .form-select {
         <div class="d-flex flex-column flex-md-row justify-content-between align-items-center mt-4 mb-5 pb-5">
             <p class="text-muted small mb-3 mb-md-0">
                 <i class="fa-solid fa-circle-info me-1"></i>
-                <?= $isStaffIntake ? 'Reception staff can add only general information.' : 'Required fields are marked with a red asterisk (*).' ?>
+                <?= $isStaffIntake ? 'Only doctors can add medical information.' : 'Required fields are marked with a red asterisk (*).' ?>
             </p>
             <button class="btn btn-primary btn-submit" type="submit">
                 <i class="fa-solid fa-check-circle me-2"></i><?= e($actionLabel) ?>

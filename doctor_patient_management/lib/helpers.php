@@ -45,9 +45,12 @@ function post(string $key): string
     return is_string($value) ? trim($value) : '';
 }
 
-function valid_date(?string $value): bool
+function valid_date($value): bool
 {
-    $date = DateTime::createFromFormat('!Y-m-d', (string) $value);
+    if (!is_string($value)) {
+        return false;
+    }
+    $date = DateTime::createFromFormat('!Y-m-d', $value);
     return $date !== false && $date->format('Y-m-d') === $value;
 }
 
@@ -70,6 +73,28 @@ function display_date(?string $date, string $format = 'd M Y'): string
 function client_ip(): string
 {
     return (string) ($_SERVER['REMOTE_ADDR'] ?? '');
+}
+
+/** '250.50' becomes 25050 paise; null when it is not a valid amount. */
+function to_paise(string $value): ?int
+{
+    return preg_match('/^\d{1,7}(\.\d{1,2})?$/', $value) ? (int) round((float) $value * 100) : null;
+}
+
+/** [from, to] taken from the query string; $from is used when none is given. */
+function date_range(string $from): array
+{
+    $from = valid_date($_GET['from'] ?? '') ? $_GET['from'] : $from;
+    $to = valid_date($_GET['to'] ?? '') ? $_GET['to'] : date('Y-m-d');
+    return [$from, max($from, $to)];
+}
+
+function role_label(array $user): string
+{
+    if ($user['role'] === 'admin') {
+        return empty($user['is_also_doctor']) ? 'Hospital Admin' : 'Hospital Admin and Doctor';
+    }
+    return $user['role'] === 'doctor' ? 'Doctor' : 'Staff / Receptionist';
 }
 
 /* ---------- Mobile numbers ---------- */

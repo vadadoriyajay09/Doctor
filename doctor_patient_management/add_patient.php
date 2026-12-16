@@ -1,13 +1,13 @@
 <?php
 require_once 'db.php';
-require_login();
+require_patient_access();
 
 $pageTitle = 'Add Patient';
 $actionLabel = 'Create Patient';
 $errors = [];
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    $isStaffIntake = in_array(current_user_role(), ['staff', 'receptionist'], true);
+    $isStaffIntake = !is_clinician();
 
     if ($isStaffIntake) {
         $_POST['visit_date'] = $_POST['visit_date'] ?? date('Y-m-d');

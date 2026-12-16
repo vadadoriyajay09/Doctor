@@ -65,7 +65,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $stmt->execute([password_hash($password, PASSWORD_DEFAULT), $user['id']]);
             unset($_SESSION['password_reset']);
             flash('success', 'Password changed. Sign in with the new password.');
-            redirect('login.php');
+            redirect(hospital_login_path(find_hospital((int) $user['hospital_id'])));
     }
 }
 

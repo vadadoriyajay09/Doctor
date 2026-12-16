@@ -1,7 +1,7 @@
 <?php
 // Patient documents. GET shows a file; POST uploads or removes one.
 require_once 'db.php';
-require_login();
+require_patient_access();
 
 $hospitalId = current_hospital_id();
 

@@ -57,13 +57,14 @@ function row(string $sql, array $params = []) { global $pdo; $s = $pdo->prepare(
 section('Migration');
 run_sql("$root/database/schema.sql");
 $pdo->exec('ALTER TABLE patients ADD COLUMN in_queue TIMESTAMP NULL'); // exists on the live database
-$migration = glob("$root/database/migrations/*.sql")[0];
+$migrations = glob("$root/database/migrations/*.sql");
 $pdo->exec("INSERT INTO hospitals (name, code, contact_mobile, address) VALUES ('City <Care>', 'CITY', '079 1234', 'Main Road'), ('Other Clinic', 'OTHER', NULL, NULL)");
 $pdo->exec("INSERT INTO patients (hospital_id, full_name, mobile, dob, gender, visit_date) VALUES (1, 'Before Migration', '+91 98765 43210', '1990-01-01', 'Male', '2026-01-01')");
-run_sql($migration);
-run_sql($migration);
+foreach ([1, 2] as $round) {
+    array_map('run_sql', $migrations);
+}
 check('runs twice and keeps existing rows', value('SELECT full_name FROM patients WHERE id = 1') === 'Before Migration');
-check('creates every table', (int) value("SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE()") === 16, value("SELECT GROUP_CONCAT(TABLE_NAME) FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE()"));
+check('creates every table', (int) value("SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE()") === 17, value("SELECT GROUP_CONCAT(TABLE_NAME) FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE()"));
 
 $hash = password_hash('Password1', PASSWORD_DEFAULT);
 $add = $pdo->prepare('INSERT INTO users (hospital_id, full_name, username, password, role, mobile) VALUES (?, ?, ?, ?, ?, ?)');
@@ -167,7 +168,13 @@ foreach (['delete_patient.php', 'add_revisit.php?patient_id=1', 'prescription_fo
 $desk->post('delete_patient.php', ['id' => 1]);
 check('receptionist cannot delete a patient', (int) value('SELECT is_deleted FROM patients WHERE id = 1') === 0);
 check('receptionist sees no delete button', !$desk->get('view_patients.php')->has('title="Delete Patient"') && $doctor->get('view_patients.php')->has('title="Delete Patient"'));
-check('clinic admin has doctor rights', $boss->get('clinic_settings.php')->url === 'clinic_settings.php');
+foreach (['clinic_settings.php', 'manage_staff.php'] as $page) {
+    check("doctor cannot open $page", $doctor->get($page)->url === 'index.php', $doctor->url);
+    check("hospital admin opens $page", $boss->get($page)->url === $page, $boss->url);
+}
+foreach (['prescription_form.php?patient_id=1', 'add_revisit.php?patient_id=1', 'rx_templates.php'] as $page) {
+    check("admin who is not a doctor cannot open $page", $boss->get($page)->url === 'index.php', $boss->url);
+}
 check('create_user.php needs a super admin', !$visitor->get('superadmin/create_user.php')->has('Create Doctor User'));
 $super = new Browser();
 $super->post('superadmin/index.php', ['username' => 'admin123', 'password' => 'Password1']);
@@ -385,9 +392,9 @@ $badRx = $rx; $badRx['items'][0]['duration_days'] = '999'; $badRx['next_visit_da
 $doctor->post("prescription_form.php?id=$rxId", $badRx);
 check('bad values are refused and kept on screen', $doctor->has('1 to 365 days') && $doctor->has('cannot be before') && $doctor->has('Cetirizine'));
 check('an empty prescription is refused', $doctor->post("prescription_form.php?patient_id=$full", ['rx_date' => date('Y-m-d'), 'next_visit_date' => '', 'diagnosis' => 'x', 'advice' => ''])->has('at least one medicine'));
-check('a clinic admin must choose a doctor', $boss->post("prescription_form.php?patient_id=$full", $rx)->has('Choose the prescribing doctor'));
-$boss->post("prescription_form.php?patient_id=$full", ['doctor_id' => 1] + $rx);
-check('a clinic admin can write for a doctor', $boss->has('Dr. Asha Rao') && strpos($boss->url, 'prescription_view.php') === 0, $boss->body);
+$boss->get('profile.php');
+$boss->post("prescription_form.php?patient_id=$full", $rx);
+check('an admin who is not a doctor cannot write a prescription', (int) value('SELECT COUNT(*) FROM prescriptions') === 1);
 check('reception can print but not edit', $desk->get("prescription_view.php?id=$rxId")->has('Cetirizine') && !$desk->has('>Edit</a>'));
 check('another clinic cannot open it', $other->get("prescription_view.php?id=$rxId")->url === 'view_patients.php');
 check('another clinic cannot edit it', $other->get("prescription_form.php?id=$rxId")->url === 'view_patients.php');
@@ -395,7 +402,7 @@ $doctor->post('rx_templates.php', ['type' => 'medicine', 'id' => 1]);
 check('a saved medicine can be removed', (int) value('SELECT COUNT(*) FROM medicine_templates') === 0);
 
 section('Billing');
-$bill = ['discount' => '50.50', 'payment_mode' => 'UPI', 'notes' => '', 'items' => [
+$bill = ['doctor_id' => 1, 'discount' => '50.50', 'payment_mode' => 'UPI', 'notes' => '', 'items' => [
     ['charge_type' => 'consultation', 'description' => 'Consultation fee', 'amount' => '300'],
     ['charge_type' => 'lab', 'description' => 'CBC', 'amount' => '250.75'],
     ['charge_type' => 'lab', 'description' => '', 'amount' => ''],
@@ -409,6 +416,8 @@ $desk->post("bill_form.php?patient_id=$meera", ['payment_mode' => 'Cash', 'disco
 check('bill numbers continue', (int) value('SELECT MAX(bill_number) FROM bills') === 2);
 check('discount above the subtotal is refused', $desk->post("bill_form.php?patient_id=$full", ['discount' => '999'] + $bill)->has('more than the subtotal'));
 check('negative amounts are refused', $desk->post("bill_form.php?patient_id=$full", ['items' => [['charge_type' => 'lab', 'description' => 'x', 'amount' => '-5']]] + $bill)->has('as a number'));
+check('a doctor of another clinic is refused on a bill', $desk->post("bill_form.php?patient_id=$full", ['doctor_id' => 3] + $bill)->has('Choose the doctor'));
+check('the bill records and prints the doctor', (int) value('SELECT doctor_id FROM bills WHERE id = ?', [$billId]) === 1 && $desk->get("bill_view.php?id=$billId")->has('Dr. Asha Rao'));
 check('payment mode is required', $desk->post("bill_form.php?patient_id=$full", ['payment_mode' => 'Crypto'] + $bill)->has('how the patient paid'));
 check('no bad bill was saved', (int) value('SELECT COUNT(*) FROM bills') === 2);
 check('daily totals by mode', $desk->get('bills.php')->has('₹1,051.00') && $desk->has('₹550.75') && $desk->has('₹500.25'), $desk->body);
@@ -483,6 +492,90 @@ check('a patient login opens no staff page', $portal->get("patient_profile.php?i
 $portal->get('patient_portal.php');
 check('patient signs out', $portal->post('patient_logout.php', [])->url === 'patient_login.php' && $portal->get('patient_portal.php')->url === 'patient_login.php');
 
+section('Hospital admin');
+$admins = function (): string { return (string) value("SELECT GROUP_CONCAT(id ORDER BY id) FROM users WHERE hospital_id = 1 AND role = 'admin'"); };
+$boss->get('profile.php');
+$doctor->get('profile.php');
+$doctor->post('manage_staff.php', ['action' => 'update_mobile', 'user_id' => 4, 'mobile' => '9876500000']);
+check('a doctor cannot change the admin\'s mobile and take the account', !value('SELECT mobile FROM users WHERE id = 4'));
+$boss->post('manage_staff.php', ['action' => 'change_role', 'user_id' => 2, 'role' => 'admin']);
+check('the admin cannot create a second admin', $boss->has('valid role') && $admins() === '4');
+$boss->post('manage_staff.php', ['action' => 'change_role', 'user_id' => 3, 'role' => 'staff']);
+check('the admin cannot change another clinic', value('SELECT role FROM users WHERE id = 3') === 'doctor');
+$boss->post('manage_staff.php', ['action' => 'change_role', 'user_id' => 1, 'role' => 'staff']);
+check('a doctor with waiting patients keeps the role', $boss->has('still waiting') && value('SELECT role FROM users WHERE id = 1') === 'doctor');
+$boss->post('manage_staff.php', ['action' => 'change_role', 'user_id' => 2, 'role' => 'doctor']);
+check('staff become a doctor at once', value('SELECT role FROM users WHERE id = 2') === 'doctor' && $desk->get("prescription_form.php?patient_id=$full")->url === "prescription_form.php?patient_id=$full", $desk->url);
+$boss->post('manage_staff.php', ['action' => 'change_role', 'user_id' => 2, 'role' => 'staff']);
+check('and go back to staff', $desk->get("prescription_form.php?patient_id=$full")->url === 'index.php');
+
+$public = new Browser();
+check('the admin is not bookable yet', $public->get('book.php?h=CITY&d=4')->has('not valid') && !$boss->has('Dr. Clinic Admin'));
+$doctor->post('profile.php', ['name' => 'Asha Rao', 'mobile' => '9811111111', 'email' => '', 'is_also_doctor' => '1']);
+check('a doctor cannot use the admin switch', (int) value('SELECT is_also_doctor FROM users WHERE id = 1') === 0);
+$me = ['name' => 'Clinic Admin', 'mobile' => '', 'email' => '', 'qualification' => 'MS Ortho', 'registration_no' => 'A-9'];
+$boss->post('profile.php', ['is_also_doctor' => '1'] + $me);
+check('the admin starts acting as a doctor', (int) value('SELECT is_also_doctor FROM users WHERE id = 4') === 1 && $boss->has('Hospital Admin and Doctor') && $public->get('book.php?h=CITY&d=4')->has('Dr. Clinic Admin'), $boss->body);
+$boss->post("prescription_form.php?patient_id=$full", $rx);
+check('and writes prescriptions', strpos($boss->url, 'prescription_view.php') === 0 && $boss->has('MS Ortho') && $boss->has('A-9'), $boss->body);
+$desk->post("add_to_queue.php?id=$kiran", ['action' => 'skip', 'skip_reason' => 'No phone', 'doctor_id' => 4]);
+check('and has an own queue', $desk->url === 'queue.php?doctor_id=4' && $desk->has('Token 1 given'), $desk->body);
+$boss->post('profile.php', $me);
+check('the switch stays on while patients wait', $boss->has('still waiting for you') && (int) value('SELECT is_also_doctor FROM users WHERE id = 4') === 1);
+foreach (['next', 'next'] as $step) { $boss->post('queue.php', ['action' => $step, 'doctor_id' => 4, 'token_id' => 0]); }
+$boss->post('profile.php', $me);
+check('then it can be switched off', (int) value('SELECT is_also_doctor FROM users WHERE id = 4') === 0 && $boss->get("prescription_form.php?patient_id=$full")->url === 'index.php');
+$boss->get("edit_patient.php?id=$full");
+$boss->post("edit_patient.php?id=$full", ['treatment' => 'Changed', 'allergies' => ''] + $clinical);
+check('an admin who is not a doctor cannot change medical details', value('SELECT allergies FROM patients WHERE id = ?', [$full]) === 'Penicillin' && value('SELECT treatment FROM patients WHERE id = ?', [$full]) === 'Rest');
+
+$super->get('superadmin/admin_users.php');
+$super->post('superadmin/admin_users.php', ['action' => 'create_user', 'hospital_id' => 1, 'full_name' => 'Second', 'username' => 'second', 'password' => 'Password1', 'role' => 'admin']);
+check('super admin cannot add a second admin by mistake', $super->has('already has an admin') && $admins() === '4');
+$super->post('superadmin/admin_users.php', ['action' => 'make_admin', 'user_id' => 1]);
+$one = row('SELECT role, is_also_doctor FROM users WHERE id = 1');
+check('making a doctor admin keeps them a doctor and replaces the old admin', $admins() === '1' && (int) $one['is_also_doctor'] === 1 && value('SELECT role FROM users WHERE id = 4') === 'staff' && $boss->get('clinic_settings.php')->url === 'index.php' && $doctor->get('clinic_settings.php')->url === 'clinic_settings.php');
+$super->post('superadmin/admin_users.php', ['action' => 'make_admin', 'user_id' => 4]);
+check('and the change can be reversed', $admins() === '4' && value('SELECT role FROM users WHERE id = 1') === 'doctor' && (int) value('SELECT is_also_doctor FROM users WHERE id = 1') === 0);
+check('a hospital without an admin is flagged', $super->get('superadmin/admin_hospitals.php')->has('No admin: choose one') && $super->has('Admin: Clinic Admin'));
+check('its doctor cannot manage it', $other->get('clinic_settings.php')->url === 'index.php');
+
+section('Expenses and reports');
+$spend = ['action' => 'add', 'category' => 'Rent', 'amount' => '100.25', 'expense_date' => date('Y-m-d'), 'payment_mode' => 'Cash', 'description' => 'Room <1>'];
+$desk->post('expenses.php', $spend);
+check('staff add an expense', $desk->has('Expense saved') && value('SELECT amount FROM expenses') === '100.25' && $desk->has('Room <1>') && strpos($desk->body, 'Room <1>') === false, $desk->body);
+check('bad expenses are refused', $desk->post('expenses.php', ['amount' => '0'] + $spend)->has('above zero') && $desk->post('expenses.php', ['amount' => '-5'] + $spend)->has('above zero') && $desk->post('expenses.php', ['expense_date' => date('Y-m-d', strtotime('+1 day'))] + $spend)->has('not in the future') && $desk->post('expenses.php', ['category' => 'Hack'] + $spend)->has('Choose a category') && (int) value('SELECT COUNT(*) FROM expenses') === 1);
+$doctor->post('expenses.php', ['category' => 'Travel', 'amount' => '50'] + $spend);
+$boss->post('expenses.php', ['category' => 'Rent', 'amount' => '200'] + $spend);
+check('staff see only their own expenses', $desk->get('expenses.php')->has('₹100.25') && !$desk->has('₹200.00') && !$desk->has('₹50.00'));
+check('the admin sees all of them', $boss->get('expenses.php')->has('₹350.25') && $boss->has('Asha Rao'), $boss->body);
+$doctorExpense = (int) value("SELECT id FROM expenses WHERE category = 'Travel'");
+$desk->post('expenses.php', ['action' => 'cancel', 'expense_id' => $doctorExpense]);
+$other->get('expenses.php');
+$other->post('expenses.php', ['action' => 'cancel', 'expense_id' => $doctorExpense]);
+check('nobody else can cancel an expense', $desk->has('could not be cancelled') && (int) value('SELECT is_cancelled FROM expenses WHERE id = ?', [$doctorExpense]) === 0);
+$boss->post('expenses.php', ['action' => 'cancel', 'expense_id' => $doctorExpense]);
+check('the admin can, and it leaves the total', $boss->has('₹300.25') && $boss->has('Cancelled') && (int) value('SELECT cancelled_by FROM expenses WHERE id = ?', [$doctorExpense]) === 4);
+
+// So far one valid bill: 500.25 cash for Dr. Asha Rao, collected by reception (the UPI one was cancelled).
+$doctor->post("bill_form.php?patient_id=$full", ['payment_mode' => 'Card', 'discount' => ''] + $bill);
+$pdo->exec("INSERT INTO bills (hospital_id, patient_id, bill_number, bill_date, subtotal, total, payment_mode, created_by) VALUES (1, $full, 900, CURDATE(), 10, 10, 'UPI', 2), (2, $son, 1, CURDATE(), 7777, 7777, 'Cash', 3), (1, $full, 901, '2020-01-01', 8888, 8888, 'Cash', 2)");
+$report = $boss->get('reports.php');
+$sum = (float) value("SELECT SUM(total) FROM bills WHERE hospital_id = 1 AND is_cancelled = 0 AND bill_date = CURDATE()");
+$rupees = function ($value): string { return '₹' . number_format((float) $value, 2); };
+check('net is collections minus expenses', $sum === 1111.5 && $report->has($rupees($sum)) && $report->has($rupees($sum - 300.25)), $sum . $report->body);
+$plain = preg_replace('/\s+/', ' ', strip_tags(str_replace('<', ' <', html_entity_decode($report->body))));
+$seen = (int) value("SELECT COUNT(*) FROM queue_tokens WHERE hospital_id = 1 AND doctor_id = 1 AND status = 'done' AND token_date >= ?", [date('Y-m-01')]);
+check('figures by doctor are right', strpos($plain, "Dr. Asha Rao $seen 2 " . $rupees(1101.5)) !== false && strpos($plain, 'No doctor recorded — 1 ₹10.00') !== false, $plain);
+check('an admin who was a doctor keeps that day\'s patient', strpos($plain, 'Dr. Clinic Admin 1 0 ₹0.00') !== false, $plain);
+check('figures by collector are right', strpos($plain, 'Ravi Desk 2 ₹550.75 ₹10.00 ₹0.00 ₹560.75') !== false && strpos($plain, 'Asha Rao 1 ₹0.00 ₹0.00 ₹550.75 ₹550.75') !== false, $plain);
+check('expenses by category are right', strpos($plain, 'Rent 2 ₹300.25') !== false && strpos($plain, 'Travel') === false);
+check('other clinics and other dates stay out', !$report->has('7,777') && !$report->has('8,888') && $boss->get('reports.php?from=2020-01-01&to=2020-01-31')->has('₹8,888.00'));
+check('bad dates do not break the report', $boss->get('reports.php?from=x&to[]=1')->code === 200 && $boss->has('Collections'));
+check('a doctor sees only their own summary', $doctor->get('reports.php')->has('₹1,101.50') && $doctor->has('₹550.75') && !$doctor->has('By person who collected') && !$doctor->has('Net'), $doctor->body);
+check('staff see only their own summary', $desk->get('reports.php')->has('₹560.75') && $desk->has('₹100.25') && !$desk->has('1,101.50'), $desk->body);
+check('bills list follows the same rule', !$desk->get('bills.php')->has('₹1,111.50') && $boss->get('bills.php')->has('₹1,111.50') && $desk->has('₹560.75'));
+
 section('Password reset and settings');
 $reset = new Browser();
 $before = count(sms());
@@ -494,20 +587,20 @@ check('OTP goes to the account\'s mobile', last_sms()['phoneNumbers'][0] === '+9
 check('a wrong OTP changes nothing', $reset->post('forgot_password.php', ['action' => 'reset', 'otp' => 'x', 'new_password' => 'NewPass12', 'confirm_password' => 'NewPass12'])->has('wrong or has expired'));
 check('passwords must match', $reset->post('forgot_password.php', ['action' => 'reset', 'otp' => last_otp(), 'new_password' => 'NewPass12', 'confirm_password' => 'Different1'])->has('do not match'));
 $reset->post('forgot_password.php', ['action' => 'reset', 'otp' => last_otp(), 'new_password' => 'NewPass12', 'confirm_password' => 'NewPass12']);
-check('password is changed', $reset->url === 'login.php' && $reset->has('Password changed'), $reset->body);
+check('password is changed', strpos($reset->url, 'login.php?t=') === 0 && $reset->has('Password changed'), $reset->body);
 check('the new password works and the old does not', (new Browser())->login('doc', 'CITY', 'NewPass12')->url === 'index.php' && (new Browser())->login('doc')->url === 'login.php');
 $settings = ['action' => 'clinic', 'avg_consultation_minutes' => '15', 'opd_start_time' => '00:00', 'opd_end_time' => '23:59', 'online_booking' => '1', 'address' => 'New Road', 'contact_mobile' => '079 999'];
-$doctor->post('clinic_settings.php', $settings);
-check('clinic settings are saved', $doctor->has('settings saved') && (int) value('SELECT avg_consultation_minutes FROM hospitals WHERE id = 1') === 15 && $doctor->has(APP . '/book.php?h=CITY&d=1'), $doctor->body);
-check('closing before opening is refused', $doctor->post('clinic_settings.php', ['opd_start_time' => '18:00', 'opd_end_time' => '09:00'] + $settings)->has('after the opening'));
-$doctor->post('clinic_settings.php', ['action' => 'me', 'qualification' => 'MBBS, MD', 'registration_no' => 'G-123', 'mobile' => '9811111111']);
+$boss->post('clinic_settings.php', $settings);
+check('clinic settings are saved', $boss->has('settings saved') && (int) value('SELECT avg_consultation_minutes FROM hospitals WHERE id = 1') === 15 && $boss->has(APP . '/book.php?h=CITY&d=1'), $boss->body);
+check('closing before opening is refused', $boss->post('clinic_settings.php', ['opd_start_time' => '18:00', 'opd_end_time' => '09:00'] + $settings)->has('after the opening'));
+$doctor->post('profile.php', ['name' => 'Asha Rao', 'email' => '', 'qualification' => 'MBBS, MD', 'registration_no' => 'G-123', 'mobile' => '9811111111']);
 check('qualification is printed', $doctor->get("prescription_view.php?id=$rxId")->has('MBBS, MD') && $doctor->has('G-123') && $doctor->has('New Road'));
-$doctor->post('manage_staff.php', ['action' => 'create_staff', 'full_name' => 'New Desk', 'username' => 'new@x.com', 'password' => 'Password1', 'role' => 'staff', 'mobile' => '9822222222']);
-check('staff are created with a mobile', value("SELECT mobile FROM users WHERE username = 'new@x.com'") === '9822222222', $doctor->body);
-$doctor->post('manage_staff.php', ['action' => 'update_mobile', 'user_id' => 2, 'mobile' => '9833333333']);
+$boss->post('manage_staff.php', ['action' => 'create_staff', 'full_name' => 'New Desk', 'username' => 'new@x.com', 'password' => 'Password1', 'role' => 'staff', 'mobile' => '9822222222']);
+check('staff are created with a mobile', value("SELECT mobile FROM users WHERE username = 'new@x.com'") === '9822222222', $boss->body);
+$boss->post('manage_staff.php', ['action' => 'update_mobile', 'user_id' => 2, 'mobile' => '9833333333']);
 check('a staff mobile can be changed', value('SELECT mobile FROM users WHERE id = 2') === '9833333333');
-check('you cannot deactivate yourself', $doctor->post('manage_staff.php', ['action' => 'toggle_staff', 'user_id' => 1, 'is_active' => 0])->has('your own account'));
-$doctor->post('manage_staff.php', ['action' => 'toggle_staff', 'user_id' => 2, 'is_active' => 0]);
+check('you cannot deactivate yourself', $boss->post('manage_staff.php', ['action' => 'toggle_staff', 'user_id' => 4, 'is_active' => 0])->has('your own account'));
+$boss->post('manage_staff.php', ['action' => 'toggle_staff', 'user_id' => 2, 'is_active' => 0]);
 check('a deactivated user is signed out at once', $desk->get('queue.php')->url === 'login.php');
 $doctor->post('change_password.php', ['change_password' => '1', 'current_password' => 'NewPass12', 'new_password' => 'Password9', 'confirm_password' => 'Password9']);
 check('change password still works', (new Browser())->login('doc', 'CITY', 'Password9')->url === 'index.php');
@@ -532,6 +625,7 @@ $doctor->post('sms_logs.php', []);
 check('statuses can be refreshed by hand', $doctor->has('Checked') && $doctor->has('Delivered'), $doctor->body);
 
 section('SMS safety');
+$pdo->exec('UPDATE users SET is_also_doctor = 1 WHERE id = 4'); // the admin handles patients from here on
 $use = function (array $changes) use ($config, $tmp): void { file_put_contents("$tmp/config.php", '<?php return ' . var_export($changes + $config, true) . ';'); };
 $last = function (): array { return row('SELECT * FROM sms_logs ORDER BY id DESC LIMIT 1'); };
 $otpTo = function (string $mobile) use ($pdo): Browser { forget_otp_limits(); return (new Browser())->post('book.php?h=CITY', ['action' => 'send_otp', 'mobile' => $mobile]); };
@@ -570,11 +664,83 @@ $before = count(sms());
 $otpTo('9825066671');
 check('an empty list is live for everyone', count(sms()) === $before + 1 && !$doctor->get('queue.php')->has('receive no messages'));
 
+section('Clinic branding and login links');
+$link = 'login.php?t=' . value("SELECT login_token FROM hospitals WHERE code = 'CITY'");
+$branded = (new Browser())->get($link);
+check('the clinic link shows the clinic and fills in its code', $branded->has('City <Care>') && $branded->has('value="CITY" readonly'), $branded->body);
+check('staff sign in through it without a code', $branded->post($link, ['t' => substr($link, 12), 'username' => 'boss', 'password' => 'Password1'])->url === 'index.php', $branded->body);
+check('signing out returns to the clinic link', $branded->get('logout.php')->url === $link, $branded->url);
+$bad = (new Browser())->get('login.php?t=wrong');
+check('a wrong link still lets staff use the code', $bad->has('not valid') && $bad->login('boss')->url === 'index.php');
+check('a malformed link does not crash', (new Browser())->get('login.php?t[]=1')->code === 200);
+$super->get('superadmin/admin_hospitals.php');
+$newLink = 'login.php?t=' . value("SELECT login_token FROM hospitals WHERE code = 'NEW'");
+check('a new hospital gets its own link', strlen($newLink) === 44 && $super->has('../' . $newLink) && (new Browser())->get($newLink)->has('New Clinic'), $newLink);
+check('clinic settings show the link', $boss->get('clinic_settings.php')->has(APP . '/' . $link));
+check('one clinic\'s link cannot open another', (new Browser())->post($newLink, ['t' => substr($newLink, 12), 'hospital_code' => 'CITY', 'username' => 'boss', 'password' => 'Password1'])->has('Invalid username or password'));
+
+$photo = function (string $file) use ($boss, $tmp): Browser {
+    $boss->get('profile.php');
+    return $boss->post('profile.php', ['name' => 'Clinic Admin', 'is_also_doctor' => '1', 'mobile' => '', 'email' => 'boss@example.com', 'profile_image' => new CURLFile("$tmp/$file", 'image/png', 'me.png')]);
+};
+$image = function (): string { return (string) value("SELECT profile_image FROM users WHERE username = 'boss'"); };
+check('a photo that is not an image is refused', $photo('evil.pdf')->has('Only JPG, PNG and WebP') && $image() === '');
+check('a photo over 2 MB is refused', $photo('big.pdf')->has('under 2 MB') && $image() === '');
+check('a real photo is saved and shown', $photo('x ray.png')->has('profile has been updated') && $image() !== '' && $boss->has($image()) && $boss->get($image())->body === $png, $boss->body);
+$first = $image();
+$photo('x ray.png');
+check('a new photo replaces the old file', $image() !== $first && !is_file("$root/$first") && is_file("$root/" . $image()));
+$brand = ['hospital_name' => 'City <Care>', 'tagline' => 'Care <first>', 'email' => 'city@example.com'] + $settings;
+$boss->get('clinic_settings.php');
+$boss->post('clinic_settings.php', $brand + ['logo' => new CURLFile("$tmp/evil.pdf", 'image/png', 'logo.png')]);
+check('a logo that is not an image is refused', $boss->has('Only JPG, PNG and WebP') && !value('SELECT logo_path FROM hospitals WHERE id = 1'));
+$boss->post('clinic_settings.php', $brand + ['logo' => new CURLFile("$tmp/x ray.png", 'image/png', 'logo.png')]);
+$logo = (string) value('SELECT logo_path FROM hospitals WHERE id = 1');
+check('the logo appears on prescriptions and the login page', $logo !== '' && $boss->get("prescription_view.php?id=$rxId")->has($logo) && $boss->has('city@example.com') && (new Browser())->get($link)->has($logo), $boss->body);
+check('saving without a new file keeps the logo', $boss->post('clinic_settings.php', $brand)->has('settings saved') && value('SELECT logo_path FROM hospitals WHERE id = 1') === $logo);
+foreach ([$logo, $image()] as $file) { if ($file !== '') { unlink("$root/$file"); } }
+
 section('Every page, no PHP warnings');
-foreach (['index.php', 'view_patients.php', 'add_patient.php', 'queue.php', 'bills.php', 'rx_templates.php', 'sms_logs.php', 'clinic_settings.php', 'manage_staff.php', 'change_password.php', "patient_profile.php?id=$full", "patient_profile.php?id=$kiran", "add_revisit.php?patient_id=$full", "edit_revisit.php?id=$revisit&patient_id=$full", "edit_patient.php?id=$full", "bill_form.php?patient_id=$full", "prescription_form.php?patient_id=$kiran"] as $page) {
+foreach (['index.php', 'profile.php', 'view_patients.php', 'add_patient.php', 'queue.php', 'bills.php', 'rx_templates.php', 'sms_logs.php', 'expenses.php', 'reports.php', 'change_password.php', "patient_profile.php?id=$full", "patient_profile.php?id=$kiran", "add_revisit.php?patient_id=$full", "edit_revisit.php?id=$revisit&patient_id=$full", "edit_patient.php?id=$full", "bill_form.php?patient_id=$full", "prescription_form.php?patient_id=$kiran"] as $page) {
     $doctor->get($page);
     check("$page loads", $doctor->code === 200 && $doctor->url === $page && strpos($doctor->body, '</html>') !== false, $doctor->code . ' ' . $doctor->url);
 }
+foreach (['index.php', 'clinic_settings.php', 'manage_staff.php', 'reports.php', 'expenses.php', 'bills.php', 'profile.php', 'sms_logs.php', 'add_patient.php', "edit_patient.php?id=$full", "patient_profile.php?id=$full", "bill_form.php?patient_id=$full"] as $page) {
+    $boss->get($page);
+    check("admin: $page loads", $boss->code === 200 && $boss->url === $page && strpos($boss->body, '</html>') !== false, $boss->code . ' ' . $boss->url);
+}
+
+section('Admin who is not a doctor');
+$docId = (int) value('SELECT id FROM patient_documents WHERE is_deleted = 0 ORDER BY id LIMIT 1');
+$validBill = (int) value('SELECT id FROM bills WHERE hospital_id = 1 AND is_cancelled = 0 ORDER BY id LIMIT 1');
+check('as a doctor the admin has the patient menu', $boss->get('index.php')->url === 'index.php' && $boss->has('href="view_patients.php"') && $boss->has('href="queue.php"'));
+$pdo->exec('UPDATE users SET is_also_doctor = 0 WHERE id = 4');
+foreach (['view_patients.php', 'add_patient.php', 'queue.php', "patient_profile.php?id=$full", "edit_patient.php?id=$full", "add_to_queue.php?id=$full", "bill_form.php?patient_id=$full", "prescription_form.php?patient_id=$full", "prescription_view.php?id=$rxId", "document.php?id=$docId", "delete_patient.php?id=$full", "add_revisit.php?patient_id=$full", 'rx_templates.php'] as $page) {
+    check("admin only: $page is blocked", $boss->get($page)->url === 'index.php', $boss->url);
+}
+$links = '/href="(view_patients|add_patient|queue|add_to_queue|patient_profile|edit_patient|bill_form|prescription_\w+|rx_templates)\.php/';
+foreach (['index.php', 'reports.php', 'expenses.php', 'bills.php', "bill_view.php?id=$validBill", 'sms_logs.php', 'clinic_settings.php', 'manage_staff.php', 'profile.php', 'change_password.php'] as $page) {
+    $boss->get($page);
+    check("admin only: $page opens without patient links", $boss->code === 200 && $boss->url === $page && !preg_match($links, $boss->body, $m), $boss->url . ' ' . ($m[0] ?? ''));
+}
+$names = $pdo->query('SELECT full_name FROM patients WHERE hospital_id = 1')->fetchAll(PDO::FETCH_COLUMN);
+$boss->get('index.php');
+check('admin only: the dashboard shows totals but no patient names', $boss->has('Total Patients') && $boss->has('Gender Distribution') && !$boss->has('Recent Activity') && !array_filter($names, function ($name) use ($boss) { return $boss->has($name); }), $boss->body);
+check('admin only: signing in opens the dashboard', (new Browser())->login('boss')->url === 'index.php');
+check('doctors still see recent patients on the dashboard', $doctor->get('index.php')->has('Recent Activity') && preg_match('/<a href="view_patients\.php" class="stat-card/', $doctor->body) === 1);
+$before = [value('SELECT COUNT(*) FROM patients WHERE is_deleted = 0'), value('SELECT COUNT(*) FROM queue_tokens'), value('SELECT COUNT(*) FROM bills'), value('SELECT COUNT(*) FROM patient_documents WHERE is_deleted = 0')];
+$boss->get('expenses.php');
+$boss->post("delete_patient.php?id=$full", ['id' => $full]);
+$boss->post('add_patient.php', ['full_name' => 'Blocked', 'mobile' => '9898989898', 'age' => '30', 'gender' => 'Male']);
+$boss->post("add_to_queue.php?id=$full", ['action' => 'skip', 'skip_reason' => 'x', 'doctor_id' => 1]);
+$boss->post("bill_form.php?patient_id=$full", $bill);
+$boss->post('document.php', ['action' => 'delete', 'patient_id' => $full, 'document_id' => $docId]);
+check('admin only: submitting a patient form directly changes nothing', $before === [value('SELECT COUNT(*) FROM patients WHERE is_deleted = 0'), value('SELECT COUNT(*) FROM queue_tokens'), value('SELECT COUNT(*) FROM bills'), value('SELECT COUNT(*) FROM patient_documents WHERE is_deleted = 0')]);
+$boss->get("bill_view.php?id=$validBill");
+$boss->post("bill_view.php?id=$validBill", ['action' => 'cancel']);
+check('admin only: can still cancel a receipt', (int) value('SELECT is_cancelled FROM bills WHERE id = ?', [$validBill]) === 1);
+check('doctors keep the patient pages', $doctor->get('view_patients.php')->url === 'view_patients.php' && $doctor->get("patient_profile.php?id=$full")->code === 200);
+
 $errors = is_file($log) ? file_get_contents($log) : '';
 $errors = trim(preg_replace('/^.*POST Content-Length of .* exceeds.*$/m', '', $errors)); // from the oversized upload above
 check('the PHP error log is empty', $errors === '', $errors);

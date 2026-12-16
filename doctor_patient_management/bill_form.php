@@ -1,17 +1,18 @@
 <?php
 require_once 'db.php';
-require_login();
+require_patient_access();
 
 $hospitalId = current_hospital_id();
 $patient = require_patient((int) ($_GET['patient_id'] ?? 0));
 $errors = [];
 $rows = [['charge_type' => 'consultation', 'description' => 'Consultation fee', 'amount' => '']];
 
-/** '250.50' becomes 25050 paise; null when it is not a valid amount. */
-function to_paise(string $value): ?int
-{
-    return preg_match('/^\d{1,7}(\.\d{1,2})?$/', $value) ? (int) round((float) $value * 100) : null;
-}
+$doctors = clinic_doctors($hospitalId);
+
+// Suggest the doctor of today's token, then the signed-in doctor, then the only doctor.
+$stmt = $pdo->prepare("SELECT doctor_id FROM queue_tokens WHERE patient_id = ? AND hospital_id = ? AND token_date = ? AND status <> 'cancelled' ORDER BY id DESC LIMIT 1");
+$stmt->execute([(int) $patient['id'], $hospitalId, date('Y-m-d')]);
+$doctorId = (int) ($stmt->fetchColumn() ?: (is_clinician() ? $_SESSION['user_id'] : (count($doctors) === 1 ? $doctors[0]['id'] : 0)));
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $rows = [];
@@ -51,6 +52,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if ($subtotal > 9999999999) {
         $errors[] = 'The total is too large.';
     }
+    $doctorId = (int) post('doctor_id');
+    if ($doctors && !find_doctor($hospitalId, $doctorId)) {
+        $errors[] = 'Choose the doctor this bill is for.';
+    }
     if (!in_array(post('payment_mode'), PAYMENT_MODES, true)) {
         $errors[] = 'Choose how the patient paid.';
     }
@@ -60,10 +65,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $pdo->beginTransaction();
         try {
             $number = next_number($hospitalId, 'bill');
-            $stmt = $pdo->prepare('INSERT INTO bills (hospital_id, patient_id, bill_number, bill_date, subtotal, discount, total, payment_mode, notes, created_by)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
+            $stmt = $pdo->prepare('INSERT INTO bills (hospital_id, patient_id, doctor_id, bill_number, bill_date, subtotal, discount, total, payment_mode, notes, created_by)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
             $stmt->execute([
-                $hospitalId, (int) $patient['id'], $number, date('Y-m-d'), $subtotal / 100, $discount / 100, ($subtotal - $discount) / 100,
+                $hospitalId, (int) $patient['id'], $doctorId ?: null, $number, date('Y-m-d'), $subtotal / 100, $discount / 100, ($subtotal - $discount) / 100,
                 post('payment_mode'), clip(post('notes'), 255), (int) $_SESSION['user_id'],
             ]);
             $billId = (int) $pdo->lastInsertId();
@@ -96,6 +101,13 @@ include 'includes/header.php';
     <button class="btn btn-outline-primary mb-4" type="button" id="addCharge">Add charge</button>
 
     <div class="row g-3">
+        <?php if ($doctors): ?>
+        <div class="col-md-12"><label class="form-label" for="doctor">Doctor</label>
+            <select class="form-select" id="doctor" name="doctor_id" required><option value="">Select</option>
+                <?php foreach ($doctors as $doctor): ?><option value="<?= (int) $doctor['id'] ?>" <?= (int) $doctor['id'] === $doctorId ? 'selected' : '' ?>><?= e(doctor_label($doctor['name'])) ?></option><?php endforeach; ?>
+            </select>
+        </div>
+        <?php endif; ?>
         <div class="col-md-4"><label class="form-label" for="discount">Discount (₹)</label><input class="form-control" id="discount" name="discount" inputmode="decimal" value="<?= e(post('discount')) ?>" placeholder="0"></div>
         <div class="col-md-4"><label class="form-label" for="mode">Paid by</label>
             <select class="form-select" id="mode" name="payment_mode" required><option value="">Select</option>

@@ -3,6 +3,12 @@
 **Date:** 2026-12-16  
 **Project:** `doctor_patient_management`
 
+> **Status, 16 December 2026:** built, except custom roles. Differences from this plan:
+> - Staff do not type in patients or fees. Those figures come from tokens and bills, so nothing is counted twice.
+> - `bills.created_by` already records who collected the money, so `collected_by` was not added. `bills.doctor_id` was added.
+> - Doctors and staff see only their own figures. The admin sees everything.
+> - Custom roles (`hospital_roles`, `custom_role_id`) are left for later.
+
 ---
 
 ## 1. New Role: `Hospital Admin` (1 per Hospital)

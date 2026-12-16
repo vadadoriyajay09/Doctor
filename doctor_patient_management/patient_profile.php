@@ -1,6 +1,6 @@
 <?php
 require_once 'db.php';
-require_login();
+require_patient_access();
 
 $id = (int) ($_GET['id'] ?? 0);
 $stmt = $pdo->prepare('SELECT * FROM patients WHERE id = ? AND hospital_id = ? AND is_deleted = 0');

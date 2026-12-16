@@ -1,6 +1,6 @@
 <?php
 require_once 'db.php';
-require_login();
+require_patient_access();
 
 $hospitalId = current_hospital_id();
 $hospital = find_hospital($hospitalId);

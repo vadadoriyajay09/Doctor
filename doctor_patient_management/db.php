@@ -46,7 +46,7 @@ function require_login(): void
     }
 
     // Re-read the account so a deactivated user or changed role applies at once.
-    $stmt = db()->prepare('SELECT u.role, u.is_active, h.is_active AS hospital_active
+    $stmt = db()->prepare('SELECT u.*, h.is_active AS hospital_active
         FROM users u INNER JOIN hospitals h ON h.id = u.hospital_id
         WHERE u.id = ? AND u.hospital_id = ? LIMIT 1');
     $stmt->execute([(int) $_SESSION['user_id'], current_hospital_id()]);
@@ -59,6 +59,7 @@ function require_login(): void
     }
 
     $_SESSION['role'] = $account['role'];
+    $_SESSION['is_also_doctor'] = (int) ($account['is_also_doctor'] ?? 0);
 }
 
 function require_super_admin_login(): void
@@ -84,10 +85,16 @@ function current_user_role(): string
     return (string) ($_SESSION['role'] ?? 'staff');
 }
 
-/** Doctors and clinic admins: clinical records, deletion, settings, staff. */
+/** The one person who manages a hospital: settings, staff and full financial reports. */
+function is_hospital_admin(): bool
+{
+    return current_user_role() === 'admin';
+}
+
+/** Doctors, and an admin who also acts as a doctor: prescriptions, visits and clinical details. */
 function is_clinician(): bool
 {
-    return in_array(current_user_role(), ['doctor', 'admin'], true);
+    return current_user_role() === 'doctor' || (is_hospital_admin() && !empty($_SESSION['is_also_doctor']));
 }
 
 function require_clinician(): void
@@ -95,14 +102,46 @@ function require_clinician(): void
     require_login();
 
     if (!is_clinician()) {
-        flash('danger', 'Only doctors or clinic admins can do this.');
+        flash('danger', 'Only doctors can do this.');
+        redirect('index.php');
+    }
+}
+
+/** Everyone except an admin who does not also act as a doctor. */
+function can_handle_patients(): bool
+{
+    return is_clinician() || !is_hospital_admin();
+}
+
+function require_patient_access(): void
+{
+    require_login();
+
+    if (!can_handle_patients()) {
+        flash('danger', 'Patient pages are only for doctors and staff. To see patients yourself, tick "I also see patients as a doctor" in My Profile.');
+        redirect('index.php');
+    }
+}
+
+/** Doctors and the admin: cancel receipts and see the SMS log. */
+function can_manage_records(): bool
+{
+    return is_clinician() || is_hospital_admin();
+}
+
+function require_record_manager(): void
+{
+    require_login();
+
+    if (!can_manage_records()) {
+        flash('danger', 'Only doctors or the hospital admin can do this.');
         redirect('index.php');
     }
 }
 
 function can_manage_staff(): bool
 {
-    return is_logged_in() && is_clinician();
+    return is_logged_in() && is_hospital_admin();
 }
 
 function require_staff_manager(): void
@@ -110,7 +149,7 @@ function require_staff_manager(): void
     require_login();
 
     if (!can_manage_staff()) {
-        flash('danger', 'Only doctors or clinic admins can manage staff users.');
+        flash('danger', 'Only the hospital admin can do this.');
         redirect('index.php');
     }
 }

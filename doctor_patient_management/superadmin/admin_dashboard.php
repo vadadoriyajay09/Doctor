@@ -67,10 +67,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $mobile = trim($_POST['mobile'] ?? '');
         $email = trim($_POST['email'] ?? '');
         $username = trim($_POST['username'] ?? '');
-        $role = in_array($_POST['role'] ?? 'doctor', ['doctor', 'staff', 'admin'], true) ? $_POST['role'] : 'doctor';
+        $role = in_array($_POST['role'] ?? 'doctor', ['doctor', 'staff'], true) ? $_POST['role'] : 'doctor';
 
         if ($userId > 0 && $fullName !== '' && $username !== '') {
-            $stmt = $pdo->prepare('UPDATE users SET full_name = ?, mobile = ?, email = ?, username = ?, role = ? WHERE id = ?');
+            $stmt = $pdo->prepare('UPDATE users SET full_name = ?, mobile = ?, email = ?, username = ?, role = IF(role = \'admin\', role, ?) WHERE id = ?');
             $stmt->execute([$fullName, $mobile, $email, $username, $role, $userId]);
             $success = 'User details updated.';
         } else {

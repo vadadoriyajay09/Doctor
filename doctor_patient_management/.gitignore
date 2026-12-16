@@ -4,3 +4,5 @@ storage/uploads/*
 storage/logs/*
 !storage/logs/.gitkeep
 database/test_data/
+uploads/*
+!uploads/.htaccess

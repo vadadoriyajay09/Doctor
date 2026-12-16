@@ -39,9 +39,22 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($mobile !== '' && !normalize_mobile($mobile)) {
             $errors[] = 'Enter a valid 10-digit mobile number.';
         } else {
-            $stmt = $pdo->prepare('UPDATE users SET mobile = ? WHERE id = ? AND hospital_id = ?');
+            $stmt = $pdo->prepare('UPDATE users SET mobile = ? WHERE id = ? AND hospital_id = ? AND role IN ("doctor", "staff")');
             $stmt->execute([clip($mobile, 25), (int) post('user_id'), $hospitalId]);
             $success = 'Mobile number saved.';
+        }
+    }
+
+    if ($action === 'change_role') {
+        $userId = (int) post('user_id');
+        if (!in_array(post('role'), ['doctor', 'staff'], true)) {
+            $errors[] = 'Choose a valid role.';
+        } elseif (post('role') === 'staff' && has_open_tokens($userId)) {
+            $errors[] = 'Patients are still waiting for this doctor today. Finish or cancel their tokens first.';
+        } else {
+            $stmt = $pdo->prepare('UPDATE users SET role = ? WHERE id = ? AND hospital_id = ? AND role IN ("doctor", "staff")');
+            $stmt->execute([post('role'), $userId, $hospitalId]);
+            $success = 'Role changed.';
         }
     }
 
@@ -51,7 +64,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($userId === (int) $_SESSION['user_id']) {
             $errors[] = 'You cannot deactivate your own account.';
         } elseif ($userId > 0) {
-            $stmt = $pdo->prepare('UPDATE users SET is_active = ? WHERE id = ? AND hospital_id = ?');
+            $stmt = $pdo->prepare('UPDATE users SET is_active = ? WHERE id = ? AND hospital_id = ? AND role IN ("doctor", "staff")');
             $stmt->execute([$isActive, $userId, $hospitalId]);
             $success = 'Staff status updated.';
         }
@@ -114,7 +127,16 @@ include 'includes/header.php';
                                     <button class="unified-btn unified-btn-secondary" type="submit" style="height: 32px; padding: 0 12px; font-size: 12px;">Save</button>
                                 </form>
                             </td>
-                            <td><span class="status-badge bg-light text-capitalize"><?= e($user['role']) ?></span></td>
+                            <td>
+                                <form method="post"><?= csrf_field() ?>
+                                    <input type="hidden" name="action" value="change_role">
+                                    <input type="hidden" name="user_id" value="<?= (int) $user['id'] ?>">
+                                    <select class="unified-select" style="height: 32px; padding: 0 8px;" name="role" onchange="this.form.submit()" aria-label="Role of <?= e($user['full_name'] ?: $user['username']) ?>">
+                                        <option value="doctor" <?= $user['role'] === 'doctor' ? 'selected' : '' ?>>Doctor</option>
+                                        <option value="staff" <?= $user['role'] === 'staff' ? 'selected' : '' ?>>Staff / Receptionist</option>
+                                    </select>
+                                </form>
+                            </td>
                             <td><span class="status-badge <?= $user['is_active'] ? 'bg-info' : 'bg-light' ?>"><?= $user['is_active'] ? 'Active' : 'Inactive' ?></span></td>
                             <td>
                                 <form method="post" class="d-inline"><?= csrf_field() ?>

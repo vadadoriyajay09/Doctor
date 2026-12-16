@@ -23,11 +23,22 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $stmt->execute([$hospitalId, $username]);
             if ((int) $stmt->fetchColumn() > 0) {
                 $errors[] = 'That username already exists for the selected hospital.';
+            } elseif ($role === 'admin' && hospital_admin($hospitalId)) {
+                $errors[] = 'This hospital already has an admin. Create the user with another role, then use Make admin.';
             } else {
                 $stmt = $pdo->prepare('INSERT INTO users (hospital_id, full_name, username, password, role) VALUES (?, ?, ?, ?, ?)');
                 $stmt->execute([$hospitalId, $fullName, $username, password_hash($password, PASSWORD_DEFAULT), $role]);
                 $success = 'Staff account created successfully.';
             }
+        }
+    }
+
+    if ($action === 'make_admin') {
+        $error = set_hospital_admin((int) ($_POST['user_id'] ?? 0));
+        if ($error) {
+            $errors[] = $error;
+        } else {
+            $success = 'Hospital admin changed.';
         }
     }
 
@@ -46,7 +57,7 @@ $stmt = $pdo->prepare('SELECT id, name FROM hospitals ORDER BY name');
 $stmt->execute();
 $hospitals = $stmt->fetchAll();
 
-$stmt = $pdo->prepare('SELECT u.id, u.full_name, u.username, u.role, u.is_active, h.name AS hospital_name FROM users u INNER JOIN hospitals h ON h.id = u.hospital_id ORDER BY u.created_at DESC');
+$stmt = $pdo->prepare('SELECT u.id, u.full_name, u.username, u.role, u.is_also_doctor, u.is_active, h.name AS hospital_name FROM users u INNER JOIN hospitals h ON h.id = u.hospital_id ORDER BY u.created_at DESC');
 $stmt->execute();
 $users = $stmt->fetchAll();
 include 'header.php';
@@ -63,7 +74,7 @@ include 'header.php';
                 <div class="col-12"><label class="form-label">Full Name</label><input class="form-control" name="full_name" required></div>
                 <div class="col-12"><label class="form-label">Username</label><input class="form-control" name="username" required></div>
                 <div class="col-12"><label class="form-label">Password</label><input class="form-control" type="password" name="password" minlength="8" required></div>
-                <div class="col-12"><label class="form-label">Role</label><select class="form-select" name="role"><option value="staff">Staff / Receptionist</option><option value="doctor">Doctor</option></select></div>
+                <div class="col-12"><label class="form-label">Role</label><select class="form-select" name="role"><option value="staff">Staff / Receptionist</option><option value="doctor">Doctor</option><option value="admin">Hospital Admin</option></select></div>
                 <div class="col-12"><button class="btn btn-primary w-100" type="submit">Create User</button></div>
             </form>
         </div>
@@ -85,7 +96,7 @@ include 'header.php';
                     <tbody><?php foreach ($users as $user): ?>
                         <tr>
                             <td><strong><?= e($user['full_name'] ?: $user['username']) ?></strong><br><small class="text-muted"><?= e($user['username']) ?></small></td><td><?= e($user['hospital_name']) ?></td>
-                            <td><span class="badge text-bg-light text-dark text-capitalize"><?= e($user['role']) ?></span></td>
+                            <td><span class="badge text-bg-light text-dark "><?= e(role_label($user)) ?></span></td>
                             <td><span class="badge text-bg-<?= $user['is_active'] ? 'success' : 'secondary' ?>"><?= $user['is_active'] ? 'Active' : 'Inactive' ?></span></td>
                             <td>
                                 <form method="post" class="d-inline"><?= csrf_field() ?>
@@ -94,6 +105,13 @@ include 'header.php';
                                     <input type="hidden" name="is_active" value="<?= $user['is_active'] ? 0 : 1 ?>">
                                     <button class="btn btn-sm <?= $user['is_active'] ? 'btn-outline-danger' : 'btn-outline-success' ?>" type="submit"><?= $user['is_active'] ? 'Deactivate' : 'Activate' ?></button>
                                 </form>
+                                <?php if ($user['role'] !== 'admin' && $user['is_active']): ?>
+                                <form method="post" class="d-inline" onsubmit="return confirm('Make this user the hospital admin? Any current admin goes back to being a doctor or staff.')"><?= csrf_field() ?>
+                                    <input type="hidden" name="action" value="make_admin">
+                                    <input type="hidden" name="user_id" value="<?= (int) $user['id'] ?>">
+                                    <button class="btn btn-sm btn-outline-primary" type="submit">Make admin</button>
+                                </form>
+                                <?php endif; ?>
                             </td>
                         </tr>
                     <?php endforeach; ?>

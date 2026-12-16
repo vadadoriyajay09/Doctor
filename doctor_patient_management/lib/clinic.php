@@ -8,6 +8,104 @@ function find_hospital(int $id): ?array
     return $stmt->fetch() ?: null;
 }
 
+function hospital_admin(int $hospitalId): ?array
+{
+    $stmt = db()->prepare("SELECT * FROM users WHERE hospital_id = ? AND role = 'admin' ORDER BY is_active DESC, id LIMIT 1");
+    $stmt->execute([$hospitalId]);
+    return $stmt->fetch() ?: null;
+}
+
+/**
+ * Makes a user the only admin of their hospital. A doctor keeps seeing patients
+ * (is_also_doctor = 1). The previous admin becomes a doctor again, or staff.
+ * Returns an error message or null.
+ */
+function set_hospital_admin(int $userId): ?string
+{
+    $pdo = db();
+    $pdo->beginTransaction();
+    try {
+        $stmt = $pdo->prepare('SELECT hospital_id FROM users WHERE id = ?');
+        $stmt->execute([$userId]);
+        $hospitalId = (int) $stmt->fetchColumn();
+        // The lock stops two changes at once from leaving two admins.
+        $pdo->prepare('SELECT id FROM hospitals WHERE id = ? FOR UPDATE')->execute([$hospitalId]);
+
+        $stmt = $pdo->prepare('SELECT role, is_active FROM users WHERE id = ?');
+        $stmt->execute([$userId]);
+        $user = $stmt->fetch();
+        if (!$user || !(int) $user['is_active']) {
+            $pdo->rollBack();
+            return 'Only an active user can be the hospital admin.';
+        }
+
+        $pdo->prepare("UPDATE users SET role = IF(is_also_doctor = 1, 'doctor', 'staff'), is_also_doctor = 0 WHERE hospital_id = ? AND role = 'admin' AND id <> ?")
+            ->execute([$hospitalId, $userId]);
+        if ($user['role'] !== 'admin') {
+            $pdo->prepare("UPDATE users SET is_also_doctor = ?, role = 'admin' WHERE id = ?")->execute([$user['role'] === 'doctor' ? 1 : 0, $userId]);
+        }
+        $pdo->commit();
+    } catch (Throwable $e) {
+        $pdo->rollBack();
+        throw $e;
+    }
+    return null;
+}
+
+/** The clinic's own login link. Creates the link's token the first time it is needed. */
+function hospital_login_path(array $hospital): string
+{
+    $token = (string) ($hospital['login_token'] ?? '');
+    if ($token === '') {
+        db()->prepare("UPDATE hospitals SET login_token = ? WHERE id = ? AND (login_token IS NULL OR login_token = '')")
+            ->execute([bin2hex(random_bytes(16)), (int) $hospital['id']]);
+        $token = (string) find_hospital((int) $hospital['id'])['login_token'];
+    }
+    return 'login.php?t=' . $token;
+}
+
+const IMAGE_TYPES = ['image/jpeg' => 'jpg', 'image/png' => 'png', 'image/webp' => 'webp'];
+const IMAGE_MAX_BYTES = 2097152; // 2 MB
+
+/**
+ * Stores a logo or profile photo in uploads/$folder and returns ['path' => ?string, 'error' => ?string].
+ * Both are null when no file was chosen. These files are public; patient documents use store_document().
+ */
+function store_public_image(?array $file, string $folder): array
+{
+    $error = $file['error'] ?? UPLOAD_ERR_NO_FILE;
+    if ($error === UPLOAD_ERR_NO_FILE) {
+        return ['path' => null, 'error' => null];
+    }
+    if ($error === UPLOAD_ERR_INI_SIZE || $error === UPLOAD_ERR_FORM_SIZE || ($file['size'] ?? 0) > IMAGE_MAX_BYTES) {
+        return ['path' => null, 'error' => 'The image must be under 2 MB.'];
+    }
+    if ($error !== UPLOAD_ERR_OK || !is_uploaded_file($file['tmp_name'])) {
+        return ['path' => null, 'error' => 'The image upload did not finish. Please try again.'];
+    }
+
+    // Trust the content, never the file name.
+    $mime = (string) (new finfo(FILEINFO_MIME_TYPE))->file($file['tmp_name']);
+    if (!isset(IMAGE_TYPES[$mime]) || !@getimagesize($file['tmp_name'])) {
+        return ['path' => null, 'error' => 'Only JPG, PNG and WebP images are allowed.'];
+    }
+
+    $directory = dirname(__DIR__) . '/uploads/' . $folder;
+    $path = 'uploads/' . $folder . '/' . bin2hex(random_bytes(16)) . '.' . IMAGE_TYPES[$mime];
+    if ((!is_dir($directory) && !mkdir($directory, 0755, true)) || !move_uploaded_file($file['tmp_name'], dirname(__DIR__) . '/' . $path)) {
+        return ['path' => null, 'error' => 'The image could not be saved. Check that uploads/ is writable.'];
+    }
+    return ['path' => $path, 'error' => null];
+}
+
+/** Removes a replaced logo or photo. Ignores anything outside uploads/. */
+function delete_public_image(?string $path): void
+{
+    if ($path && preg_match('#^uploads/(logos|profiles)/[\w.-]+$#', $path) && is_file(dirname(__DIR__) . '/' . $path)) {
+        unlink(dirname(__DIR__) . '/' . $path);
+    }
+}
+
 function find_patient(int $id, int $hospitalId): ?array
 {
     $stmt = db()->prepare('SELECT * FROM patients WHERE id = ? AND hospital_id = ? AND is_deleted = 0');
@@ -95,11 +193,14 @@ function dose($value): string
 const PAYMENT_MODES = ['Cash', 'UPI', 'Card'];
 const CHARGE_TYPES = ['consultation' => 'Consultation', 'lab' => 'Lab test', 'procedure' => 'Procedure', 'other' => 'Other'];
 
+const EXPENSE_CATEGORIES = ['Rent', 'Salary', 'Medicines', 'Equipment', 'Electricity', 'Travel', 'Cleaning', 'Other'];
+
 /** Pass $hospitalId for staff pages. Leave it out only for signed share links. */
 function find_bill(int $id, ?int $hospitalId = null): ?array
 {
-    $sql = "SELECT b.*, p.full_name, p.mobile, p.age, p.gender, COALESCE(NULLIF(u.full_name, ''), u.username) AS created_by_name
-        FROM bills b INNER JOIN patients p ON p.id = b.patient_id LEFT JOIN users u ON u.id = b.created_by
+    $sql = "SELECT b.*, p.full_name, p.mobile, p.age, p.gender, COALESCE(NULLIF(u.full_name, ''), u.username) AS created_by_name,
+            COALESCE(NULLIF(d.full_name, ''), d.username) AS doctor_name
+        FROM bills b INNER JOIN patients p ON p.id = b.patient_id LEFT JOIN users u ON u.id = b.created_by LEFT JOIN users d ON d.id = b.doctor_id
         WHERE b.id = ? AND p.is_deleted = 0";
     $params = [$id];
     if ($hospitalId !== null) {

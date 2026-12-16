@@ -6,19 +6,21 @@ if (is_logged_in()) {
 }
 
 $error = '';
-$token = trim($_GET['t'] ?? $_POST['t'] ?? '');
+// A clinic's own link (?t=...) shows its branding. Without one, the hospital code is typed in.
+$token = $_POST['t'] ?? $_GET['t'] ?? '';
+$token = is_string($token) ? trim($token) : '';
 $hospital = null;
 
 if ($token !== '') {
-    $hStmt = $pdo->prepare('SELECT id, name, tagline, code, logo_path FROM hospitals WHERE login_token = ? AND is_active = 1 LIMIT 1');
+    $hStmt = $pdo->prepare('SELECT * FROM hospitals WHERE login_token = ? AND is_active = 1 LIMIT 1');
     $hStmt->execute([$token]);
     $hospital = $hStmt->fetch() ?: null;
 }
 
-if ($_SERVER['REQUEST_METHOD'] === 'POST' && $hospital) {
-    $hospitalCode = $hospital['code'];
-    $username = trim($_POST['username'] ?? '');
-    $password = $_POST['password'] ?? '';
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    $hospitalCode = $hospital ? $hospital['code'] : post('hospital_code');
+    $username = post('username');
+    $password = is_string($_POST['password'] ?? null) ? $_POST['password'] : '';
 
     if ($hospitalCode === '' || $username === '' || $password === '') {
         $error = 'Hospital code, username and password are required.';
@@ -71,7 +73,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $hospital) {
     <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
     <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css" rel="stylesheet">
-    <link href="assets/css/style.css" rel="stylesheet">
+    <link href="assets/css/style.css?v=<?= filemtime(__DIR__ . '/assets/css/style.css') ?>" rel="stylesheet">
 </head>
 <body class="login-body">
     <section class="login-panel" style="max-width:1390px;width:92%;min-height:90vh;">
@@ -88,24 +90,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $hospital) {
                 <p class="mb-0" style="text-align:center;margin:0 auto;"><?= e(!empty($hospital['tagline']) ? $hospital['tagline'] : 'The modern workspace for seamless patient care.') ?></p>
             </div>
         </div>
-        <?php if (!$hospital): ?>
-            <div class="login-card">
-                <div class="mb-3">
-                    <p class="eyebrow mb-1">Access Restricted</p>
-                    <h2>Clinic Link Required</h2>
-                </div>
-                <div class="alert alert-warning mb-3">Invalid or missing clinic login link. Please use the dedicated login URL provided by your administrator.</div>
-                <p class="text-center mb-0"><a href="patient_login.php">I am a patient</a></p>
-            </div>
-        <?php else: ?>
         <form class="login-card needs-validation" method="post" novalidate><?= csrf_field() ?>
-            <input type="hidden" name="t" value="<?= e($token) ?>">
+            <?php if ($hospital): ?><input type="hidden" name="t" value="<?= e($token) ?>"><?php endif; ?>
             <div class="mb-4">
                 <p class="eyebrow mb-1">Doctor Login</p>
                 <h2>Welcome back</h2>
             </div>
             <?php if ($flash = consume_flash()): ?>
                 <div class="alert alert-<?= e($flash['type']) ?>"><?= e($flash['message']) ?></div>
+            <?php endif; ?>
+            <?php if ($token !== '' && !$hospital): ?>
+                <div class="alert alert-warning">This clinic link is not valid. Sign in with your hospital code instead.</div>
             <?php endif; ?>
             <?php if ($error): ?>
                 <div class="alert alert-danger"><?= e($error) ?></div>
@@ -114,7 +109,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $hospital) {
                 <label class="form-label">Hospital Code</label>
                 <div class="input-group">
                     <span class="input-group-text"><i class="fa-solid fa-hospital"></i></span>
-                    <input type="text" name="hospital_code" class="form-control" value="<?= e($hospital['code']) ?>" readonly required>
+                    <input type="text" name="hospital_code" class="form-control" value="<?= e($hospital['code'] ?? post('hospital_code')) ?>" <?= $hospital ? 'readonly' : '' ?> required>
                     <div class="invalid-feedback">Enter your hospital code.</div>
                 </div>
             </div>
@@ -140,7 +135,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $hospital) {
             <p class="text-center mt-3 mb-0"><a href="forgot_password.php">Forgot password?</a></p>
             <p class="text-center mt-2 mb-0"><a href="patient_login.php">I am a patient</a></p>
         </form>
-        <?php endif; ?>
     </section>
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
     <script src="assets/js/script.js"></script>

@@ -1,6 +1,6 @@
 <?php
 require_once 'db.php';
-require_login();
+require_patient_access();
 
 $document = find_prescription((int) ($_GET['id'] ?? 0), current_hospital_id());
 if (!$document) {

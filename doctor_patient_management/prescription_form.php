@@ -14,8 +14,6 @@ if (isset($_GET['id'])) {
 }
 $patient = require_patient((int) ($prescription['patient_id'] ?? $_GET['patient_id'] ?? 0));
 $patientId = (int) $patient['id'];
-$doctors = clinic_doctors($hospitalId);
-$isDoctor = find_doctor($hospitalId, (int) $_SESSION['user_id']) !== null;
 
 $errors = [];
 $form = [
@@ -29,10 +27,6 @@ $items = $prescription['items'] ?? [];
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     foreach (array_keys($form) as $field) {
         $form[$field] = post($field);
-    }
-    $doctorId = (int) ($prescription['doctor_id'] ?? ($isDoctor ? $_SESSION['user_id'] : post('doctor_id')));
-    if (!$prescription && !find_doctor($hospitalId, $doctorId)) {
-        $errors[] = 'Choose the prescribing doctor.';
     }
     if (!valid_date($form['rx_date'])) {
         $errors[] = 'Enter a valid prescription date.';
@@ -90,7 +84,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $pdo->prepare('DELETE FROM prescription_items WHERE prescription_id = ?')->execute([$id]);
             } else {
                 $pdo->prepare('INSERT INTO prescriptions (rx_date, diagnosis, advice, next_visit_date, hospital_id, patient_id, doctor_id) VALUES (?, ?, ?, ?, ?, ?, ?)')
-                    ->execute(array_merge($values, [$hospitalId, $patientId, $doctorId]));
+                    ->execute(array_merge($values, [$hospitalId, $patientId, (int) $_SESSION['user_id']]));
                 $id = (int) $pdo->lastInsertId();
             }
 
@@ -151,14 +145,6 @@ include 'includes/header.php';
         <div class="row g-3">
             <div class="col-md-6"><label class="form-label" for="rxDate">Date</label><input class="form-control" type="date" id="rxDate" name="rx_date" value="<?= e($form['rx_date']) ?>" required></div>
             <div class="col-md-6"><label class="form-label" for="nextVisit">Next visit</label><input class="form-control" type="date" id="nextVisit" name="next_visit_date" value="<?= e($form['next_visit_date']) ?>"></div>
-            <?php if (!$prescription && !$isDoctor): ?>
-                <div class="col-md-6"><label class="form-label" for="doctorId">Prescribing doctor</label>
-                    <select class="form-select" id="doctorId" name="doctor_id" required>
-                        <option value="">Select</option>
-                        <?php foreach ($doctors as $doctor): ?><option value="<?= (int) $doctor['id'] ?>" <?= (int) post('doctor_id') === (int) $doctor['id'] ? 'selected' : '' ?>><?= e(doctor_label($doctor['name'])) ?></option><?php endforeach; ?>
-                    </select>
-                </div>
-            <?php endif; ?>
             <div class="col-12">
                 <label class="form-label" for="diagnosis">Diagnosis</label>
                 <?php if ($diagnosisTemplates): ?>

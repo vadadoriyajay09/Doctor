@@ -19,6 +19,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $name = trim(post('name'));
     $mobile = trim(post('mobile'));
     $email = trim(post('email'));
+    $alsoDoctor = is_hospital_admin() && post('is_also_doctor') === '1' ? 1 : 0;
+
+    if (is_hospital_admin() && !$alsoDoctor && (int) $me['is_also_doctor'] && has_open_tokens($userId)) {
+        $errors[] = 'Patients are still waiting for you today. Finish or cancel their tokens before you stop acting as a doctor.';
+    }
 
     if ($name === '') {
         $errors[] = 'Name is required.';
@@ -31,29 +36,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 
     $profileImage = $me['profile_image'] ?? null;
-    if (!empty($_FILES['profile_image']['name'])) {
-        $file = $_FILES['profile_image'];
-        if ($file['error'] !== UPLOAD_ERR_OK) {
-            $errors[] = 'Failed to upload profile photo.';
-        } elseif ($file['size'] > 2 * 1024 * 1024) {
-            $errors[] = 'Profile photo must be under 2 MB.';
-        } else {
-            $ext = strtolower(pathinfo($file['name'], PATHINFO_EXTENSION));
-            if (!in_array($ext, ['jpg', 'jpeg', 'png', 'webp'], true)) {
-                $errors[] = 'Only JPG, PNG, or WEBP images are allowed.';
-            } else {
-                $dir = __DIR__ . '/uploads/profiles';
-                if (!is_dir($dir)) {
-                    mkdir($dir, 0755, true);
-                }
-                $filename = 'user_' . $userId . '_' . time() . '.' . $ext;
-                if (move_uploaded_file($file['tmp_name'], $dir . '/' . $filename)) {
-                    $profileImage = 'uploads/profiles/' . $filename;
-                } else {
-                    $errors[] = 'Could not save uploaded photo.';
-                }
-            }
+    if (!$errors) {
+        $photo = store_public_image($_FILES['profile_image'] ?? null, 'profiles');
+        if ($photo['error']) {
+            $errors[] = $photo['error'];
         }
+        $profileImage = $photo['path'] ?? $profileImage;
     }
 
     if (!$errors) {
@@ -65,7 +53,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $upd = $pdo->prepare('UPDATE users SET full_name = ?, mobile = ?, profile_image = ? WHERE id = ? AND hospital_id = ?');
             $upd->execute([clip($name, 120), $mobile !== '' ? clip($mobile, 25) : null, $profileImage, $userId, $hospitalId]);
         }
-        $_SESSION['full_name'] = $name;
+        if ($photo['path']) {
+            delete_public_image($me['profile_image']);
+        }
+        if (is_hospital_admin()) {
+            $pdo->prepare('UPDATE users SET is_also_doctor = ? WHERE id = ? AND hospital_id = ?')->execute([$alsoDoctor, $userId, $hospitalId]);
+        }
+        if (is_clinician() || $alsoDoctor) {
+            $pdo->prepare('UPDATE users SET qualification = ?, registration_no = ? WHERE id = ? AND hospital_id = ?')
+                ->execute([clip(post('qualification'), 150), clip(post('registration_no'), 60), $userId, $hospitalId]);
+        }
+        $_SESSION['full_name'] = clip($name, 120);
         flash('success', 'Your profile has been updated.');
         redirect('profile.php');
     }
@@ -117,8 +115,37 @@ include 'includes/header.php';
 
             <div class="mb-3">
                 <label class="form-label">Role</label>
-                <input type="text" class="form-control" value="<?= e(ucfirst($me['role'] ?? 'staff')) ?>" disabled>
+                <input type="text" class="form-control" value="<?= e(role_label($me)) ?>" disabled>
             </div>
+
+            <?php if (is_hospital_admin()): ?>
+            <div class="mb-3">
+                <label><input type="checkbox" id="alsoDoctor" name="is_also_doctor" value="1" <?= $me['is_also_doctor'] ? 'checked' : '' ?>> I also see patients as a doctor</label>
+                <div class="text-muted small">Adds you to the doctor list, queue and booking page, and lets you write prescriptions.</div>
+            </div>
+            <?php endif; ?>
+
+            <?php if (is_clinician() || is_hospital_admin()): ?>
+            <div id="doctorFields">
+                <div class="mb-3">
+                    <label class="form-label" for="qualification">Qualification (printed on prescriptions)</label>
+                    <input class="form-control" id="qualification" name="qualification" maxlength="150" value="<?= e($me['qualification']) ?>" placeholder="MBBS, MD">
+                </div>
+                <div class="mb-3">
+                    <label class="form-label" for="registration">Registration number</label>
+                    <input class="form-control" id="registration" name="registration_no" maxlength="60" value="<?= e($me['registration_no']) ?>">
+                </div>
+            </div>
+            <script>
+            (function () {
+                var box = document.getElementById('alsoDoctor'), fields = document.getElementById('doctorFields');
+                if (!box) return;
+                function update() { fields.hidden = !box.checked; }
+                box.addEventListener('change', update);
+                update();
+            })();
+            </script>
+            <?php endif; ?>
 
             <button type="submit" class="btn btn-primary">Save Profile</button>
         </form>

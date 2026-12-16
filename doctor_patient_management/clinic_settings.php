@@ -1,9 +1,8 @@
 <?php
 require_once 'db.php';
-require_clinician();
+require_staff_manager();
 
 $hospitalId = current_hospital_id();
-$userId = (int) $_SESSION['user_id'];
 $errors = [];
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && post('action') === 'clinic') {
@@ -22,34 +21,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && post('action') === 'clinic') {
     }
     if (!$errors) {
         $hospitalRow = find_hospital($hospitalId);
-        $logoPath = $hospitalRow['logo_path'] ?? null;
-        if (!empty($_FILES['logo']['name'])) {
-            $file = $_FILES['logo'];
-            if ($file['error'] !== UPLOAD_ERR_OK) {
-                $errors[] = 'Failed to upload clinic logo.';
-            } elseif ($file['size'] > 2 * 1024 * 1024) {
-                $errors[] = 'Clinic logo must be under 2 MB.';
-            } else {
-                $ext = strtolower(pathinfo($file['name'], PATHINFO_EXTENSION));
-                if (!in_array($ext, ['jpg', 'jpeg', 'png', 'webp'], true)) {
-                    $errors[] = 'Only JPG, PNG, or WEBP logos are allowed.';
-                } else {
-                    $dir = __DIR__ . '/uploads/logos';
-                    if (!is_dir($dir)) {
-                        mkdir($dir, 0755, true);
-                    }
-                    $filename = 'hospital_' . $hospitalId . '_' . time() . '.' . $ext;
-                    if (move_uploaded_file($file['tmp_name'], $dir . '/' . $filename)) {
-                        $logoPath = 'uploads/logos/' . $filename;
-                    } else {
-                        $errors[] = 'Could not save uploaded logo.';
-                    }
-                }
-            }
+        $logo = store_public_image($_FILES['logo'] ?? null, 'logos');
+        if ($logo['error']) {
+            $errors[] = $logo['error'];
         }
+        $logoPath = $logo['path'] ?? $hospitalRow['logo_path'];
     }
     if (!$errors) {
-        $clinicName = trim(post('hospital_name'));
+        $clinicName = clip(post('hospital_name'), 150);
         if ($clinicName === '') {
             $clinicName = $hospitalRow['name'] ?? 'Clinic';
         }
@@ -59,28 +38,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && post('action') === 'clinic') {
         }
         $stmt = $pdo->prepare('UPDATE hospitals SET name = ?, tagline = ?, avg_consultation_minutes = ?, opd_start_time = ?, opd_end_time = ?, online_booking = ?, address = ?, contact_mobile = ?, email = ?, logo_path = ? WHERE id = ?');
         $stmt->execute([clip($clinicName, 150), clip($tagline, 255), (int) $minutes, $start, $end, post('online_booking') === '1' ? 1 : 0, clip(post('address'), 500), clip(post('contact_mobile'), 25), clip(post('email'), 120), $logoPath, $hospitalId]);
+        if ($logo['path']) {
+            delete_public_image($hospitalRow['logo_path']);
+        }
         $_SESSION['hospital_name'] = $clinicName;
         flash('success', 'Clinic settings saved.');
         redirect('clinic_settings.php');
     }
 }
 
-if ($_SERVER['REQUEST_METHOD'] === 'POST' && post('action') === 'me') {
-    if (post('mobile') !== '' && !normalize_mobile(post('mobile'))) {
-        $errors[] = 'Enter a valid 10-digit mobile number.';
-    } else {
-        $stmt = $pdo->prepare('UPDATE users SET qualification = ?, registration_no = ?, mobile = ? WHERE id = ? AND hospital_id = ?');
-        $stmt->execute([clip(post('qualification'), 150), clip(post('registration_no'), 60), clip(post('mobile'), 25), $userId, $hospitalId]);
-        flash('success', 'Your details were saved.');
-        redirect('clinic_settings.php');
-    }
-}
-
 $hospital = find_hospital($hospitalId);
-$stmt = $pdo->prepare('SELECT * FROM users WHERE id = ? AND hospital_id = ?');
-$stmt->execute([$userId, $hospitalId]);
-$me = $stmt->fetch();
-
 $links = ['Any doctor' => app_url('book.php?' . http_build_query(['h' => $hospital['code']]))];
 foreach (clinic_doctors($hospitalId) as $doctor) {
     $links[doctor_label($doctor['name'])] = app_url('book.php?' . http_build_query(['h' => $hospital['code'], 'd' => $doctor['id']]));
@@ -112,7 +79,7 @@ include 'includes/header.php';
             <input class="form-control mb-3" id="contact" name="contact_mobile" maxlength="25" value="<?= e($hospital['contact_mobile']) ?>">
             <label class="form-label" for="clinicEmail">Clinic email</label>
             <input class="form-control mb-3" type="email" id="clinicEmail" name="email" maxlength="120" value="<?= e($hospital['email'] ?? '') ?>">
-            <label class="form-label" for="clinicLogo">Clinic logo (for prescriptions &amp; bills)</label>
+            <label class="form-label" for="clinicLogo">Clinic logo (JPG, PNG or WebP, up to 2 MB)</label>
             <?php if (!empty($hospital['logo_path'])): ?>
                 <div class="mb-2"><img src="<?= e($hospital['logo_path']) ?>" alt="Clinic Logo" style="max-height:56px;border:1px solid #e2e8f0;padding:4px;border-radius:6px;"></div>
             <?php endif; ?>
@@ -121,18 +88,14 @@ include 'includes/header.php';
         </form>
     </div>
     <div class="col-xl-6">
-        <form method="post" class="unified-card mb-4" style="padding: 24px;">
-            <?= csrf_field() ?><input type="hidden" name="action" value="me">
-            <h2 class="h5 mb-3">My details</h2>
-            <label class="form-label" for="qualification">Qualification (printed on prescriptions)</label>
-            <input class="form-control mb-3" id="qualification" name="qualification" maxlength="150" value="<?= e($me['qualification']) ?>" placeholder="MBBS, MD">
-            <label class="form-label" for="registration">Registration number</label>
-            <input class="form-control mb-3" id="registration" name="registration_no" maxlength="60" value="<?= e($me['registration_no']) ?>">
-            <label class="form-label" for="myMobile">My mobile (for password reset)</label>
-            <input class="form-control mb-3" id="myMobile" name="mobile" type="tel" maxlength="25" value="<?= e($me['mobile']) ?>">
-            <button class="btn btn-primary">Save my details</button>
-        </form>
         <div class="unified-card" style="padding: 24px;">
+            <h2 class="h5 mb-3">Staff login link</h2>
+            <p class="text-muted">Opens the login page with your clinic's name and logo. Staff can also use login.php with the hospital code <strong><?= e($hospital['code']) ?></strong>.</p>
+            <?php $loginLink = app_url(hospital_login_path($hospital)); ?>
+            <div class="input-group mb-4">
+                <input class="form-control" value="<?= e($loginLink) ?>" readonly aria-label="Staff login link" onfocus="this.select()">
+                <a class="btn btn-outline-secondary" href="<?= e($loginLink) ?>" target="_blank" rel="noopener">Open</a>
+            </div>
             <h2 class="h5 mb-3">Online booking links</h2>
             <?php foreach ($links as $label => $link): ?>
                 <label class="form-label"><?= e($label) ?></label>

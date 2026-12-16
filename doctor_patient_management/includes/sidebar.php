@@ -2,9 +2,9 @@
 $sidebarHospital = function_exists('find_hospital') ? find_hospital(current_hospital_id()) : null;
 $sidebarUserPhoto = null;
 if (isset($pdo, $_SESSION['user_id'])) {
-    $uStmt = $pdo->prepare('SELECT profile_image FROM users WHERE id = ? LIMIT 1');
+    $uStmt = $pdo->prepare('SELECT * FROM users WHERE id = ? LIMIT 1');
     $uStmt->execute([(int) $_SESSION['user_id']]);
-    $sidebarUserPhoto = $uStmt->fetchColumn() ?: null;
+    $sidebarUserPhoto = $uStmt->fetch()['profile_image'] ?? null;
 }
 ?>
 <aside class="sidebar" id="sidebar">
@@ -35,7 +35,7 @@ if (isset($pdo, $_SESSION['user_id'])) {
         <div class="profile-info">
             <?php 
                 $displayName = ucwords($_SESSION['full_name'] ?? $_SESSION['username'] ?? 'User');
-                if (current_user_role() === 'doctor' && stripos($displayName, 'Dr.') === false) {
+                if (is_clinician() && stripos($displayName, 'Dr.') === false) {
                     $displayName = 'Dr. ' . $displayName;
                 }
             ?>
@@ -44,11 +44,12 @@ if (isset($pdo, $_SESSION['user_id'])) {
         </div>
     </div>
 
-    <div class="sidebar-label">Patient Care</div>
+    <div class="sidebar-label"><?= can_handle_patients() ? 'Patient Care' : 'Management' ?></div>
     <nav class="nav flex-column">
         <a class="nav-link <?= ($currentPage ?? '') === 'index.php' ? 'active' : '' ?>" href="index.php">
             <i class="fa-solid fa-gauge-high"></i><span>Dashboard</span>
         </a>
+        <?php if (can_handle_patients()): ?>
         <a class="nav-link <?= ($currentPage ?? '') === 'view_patients.php' ? 'active' : '' ?>" href="view_patients.php">
             <i class="fa-solid fa-users"></i><span>Patients</span>
         </a>
@@ -58,16 +59,27 @@ if (isset($pdo, $_SESSION['user_id'])) {
         <a class="nav-link <?= ($currentPage ?? '') === 'add_patient.php' ? 'active' : '' ?>" href="add_patient.php">
             <i class="fa-solid fa-user-plus"></i><span>Add Patient</span>
         </a>
+        <?php endif; ?>
         <a class="nav-link <?= in_array($currentPage ?? '', ['bills.php', 'bill_form.php'], true) ? 'active' : '' ?>" href="bills.php">
             <i class="fa-solid fa-receipt"></i><span>Bills</span>
         </a>
-        <?php if (can_manage_staff()): ?>
+        <a class="nav-link <?= ($currentPage ?? '') === 'expenses.php' ? 'active' : '' ?>" href="expenses.php">
+            <i class="fa-solid fa-wallet"></i><span>Expenses</span>
+        </a>
+        <a class="nav-link <?= ($currentPage ?? '') === 'reports.php' ? 'active' : '' ?>" href="reports.php">
+            <i class="fa-solid fa-chart-column"></i><span><?= is_hospital_admin() ? 'Reports' : 'My Summary' ?></span>
+        </a>
+        <?php if (is_clinician()): ?>
         <a class="nav-link <?= ($currentPage ?? '') === 'rx_templates.php' ? 'active' : '' ?>" href="rx_templates.php">
             <i class="fa-solid fa-prescription"></i><span>Saved Medicines</span>
         </a>
+        <?php endif; ?>
+        <?php if (can_manage_records()): ?>
         <a class="nav-link <?= ($currentPage ?? '') === 'sms_logs.php' ? 'active' : '' ?>" href="sms_logs.php">
             <i class="fa-solid fa-comment-sms"></i><span>SMS Log</span>
         </a>
+        <?php endif; ?>
+        <?php if (can_manage_staff()): ?>
         <a class="nav-link <?= ($currentPage ?? '') === 'clinic_settings.php' ? 'active' : '' ?>" href="clinic_settings.php">
             <i class="fa-solid fa-gear"></i><span>Clinic Settings</span>
         </a>
@@ -89,10 +101,12 @@ if (isset($pdo, $_SESSION['user_id'])) {
             <span>Active Staff</span>
             <strong><?= (int) $counts['users'] ?></strong>
         </div>
+        <?php if (can_handle_patients()): ?>
         <div>
             <span>Queue</span>
             <strong><?= (int) $counts['queue'] ?></strong>
         </div>
+        <?php endif; ?>
     </div>
 
     <div class="sidebar-card">

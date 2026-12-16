@@ -2,6 +2,9 @@
 require_once 'db.php';
 require_login();
 
+// An admin who is not a doctor sees totals and charts, without patient names or links.
+$showPatients = can_handle_patients();
+
 $pageTitle = 'Dashboard';
 $today = date('Y-m-d');
 $monthStart = date('Y-m-01');
@@ -81,20 +84,25 @@ include 'includes/header.php';
         ['Average Age', $avgAge ?: 0, 'fa-cake-candles', 'success', 'view_patients.php'],
     ];
     foreach ($cards as $card): ?>
-        <a href="<?= e($card[4]) ?>" class="stat-card accent-<?= e($card[3]) ?>" style="text-decoration:none; color:inherit;">
+        <<?= $showPatients ? 'a href="' . e($card[4]) . '"' : 'div' ?> class="stat-card accent-<?= e($card[3]) ?>" style="text-decoration:none; color:inherit;">
             <div>
                 <span><?= e($card[0]) ?></span>
                 <strong><?= e((string) $card[1]) ?></strong>
             </div>
             <i class="fa-solid <?= e($card[2]) ?>"></i>
-        </a>
+        </<?= $showPatients ? 'a' : 'div' ?>>
     <?php endforeach; ?>
 </section>
 
 <section class="unified-toolbar" style="border-radius: 12px; margin-bottom: 2rem;">
     <div style="display: flex; gap: 12px; flex-wrap: wrap;">
+        <?php if ($showPatients): ?>
         <a href="add_patient.php" class="unified-btn unified-btn-primary"><i class="fa-solid fa-user-plus me-2"></i>Add Patient</a>
         <a href="view_patients.php" class="unified-btn unified-btn-secondary"><i class="fa-solid fa-magnifying-glass me-2"></i>Search Records</a>
+        <?php else: ?>
+        <a href="reports.php" class="unified-btn unified-btn-primary"><i class="fa-solid fa-chart-column me-2"></i>Reports</a>
+        <a href="expenses.php" class="unified-btn unified-btn-secondary"><i class="fa-solid fa-wallet me-2"></i>Expenses</a>
+        <?php endif; ?>
         <?php if (can_manage_staff()): ?>
             <a href="manage_staff.php" class="unified-btn unified-btn-secondary" style="color: #10b981;"><i class="fa-solid fa-user-gear me-2"></i>Manage Staff</a>
         <?php endif; ?>
@@ -125,6 +133,7 @@ include 'includes/header.php';
     </div>
 </div>
 
+<?php if ($showPatients): ?>
 <div class="row g-4 mt-1">
     <div class="col-xl-7">
         <div class="unified-card">
@@ -176,6 +185,7 @@ include 'includes/header.php';
         </div>
     </div>
 </div>
+<?php endif; ?>
 
 <?php
 $extraScripts = '<script>

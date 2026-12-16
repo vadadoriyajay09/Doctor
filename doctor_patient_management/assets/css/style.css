@@ -1982,3 +1982,20 @@ body.dark-mode .stat-card.accent-danger i { background: #7f1d1d !important; colo
 .document-item iframe { width: 100%; height: 70vh; border: 1px solid var(--border); }
 body.dark-mode .text-muted { color: #94a3b8 !important; }
 .rx-table th:nth-child(6) { min-width: 150px; }
+
+/* Clinic branding stays small on phones, so the sign-in form is visible at once */
+@media (max-width: 991px) {
+    .login-panel { min-height: 0 !important; }
+    .login-panel .login-art { padding: 16px; }
+    .login-panel .login-art i { font-size: 32px; margin: 0; }
+    .login-panel .login-art img { max-height: 72px !important; }
+    .login-panel .login-art h1 { margin: 0 0 4px; font-size: 24px; }
+    .login-panel .login-art p { font-size: 14px; }
+}
+
+/* Large amounts must fit two cards side by side on a phone */
+@media (max-width: 575px) {
+    .stats-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .stats-grid .stat-card { padding: 14px !important; }
+    .stats-grid .stat-card strong { font-size: 20px !important; overflow-wrap: anywhere; }
+}

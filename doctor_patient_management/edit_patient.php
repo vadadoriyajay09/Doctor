@@ -1,6 +1,6 @@
 <?php
 require_once 'db.php';
-require_login();
+require_patient_access();
 
 $id = (int) ($_GET['id'] ?? 0);
 $stmt = $pdo->prepare('SELECT * FROM patients WHERE id = ? AND hospital_id = ? AND is_deleted = 0');
@@ -19,7 +19,7 @@ $patient['last_name'] = $name[2] ?? '';
 $pageTitle = 'Edit Patient';
 $actionLabel = 'Update Patient';
 $errors = [];
-$isStaffIntake = in_array(current_user_role(), ['staff', 'receptionist'], true);
+$isStaffIntake = !is_clinician();
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if ($isStaffIntake) {

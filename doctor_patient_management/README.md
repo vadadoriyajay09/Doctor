@@ -6,11 +6,11 @@ Complete PHP and MySQL medical CRM built with Bootstrap 5, Font Awesome, jQuery,
 
 1. Create a MySQL or MariaDB database and a user for it.
 2. New installation only: import `database/schema.sql`. On shared hosting, first delete its `CREATE DATABASE` and `USE` lines.
-3. Import `database/migrations/2026_12_15_future_plan_features.sql`. It is safe to run more than once. Back up first on a live site.
+3. Import every file in `database/migrations/` in name order, **before** uploading new PHP files. They are safe to run more than once. Back up first on a live site.
 4. Copy `config.example.php` to `config.php` and fill it in. Never commit `config.php`.
-5. Upload the files. Leave out `tests/`. Make sure PHP can write to `storage/uploads` and `storage/logs`.
-6. Sign in at `superadmin/index.php`, change the default super admin password in the `super_admins` table, then create a hospital and its first doctor.
-7. Staff sign in at `login.php`. Patients use `patient_login.php`. Booking links are listed under Clinic Settings.
+5. Upload the files. Leave out `tests/`. Make sure PHP can write to `storage/uploads`, `storage/logs` and `uploads`.
+6. Sign in at `superadmin/index.php`, change the default super admin password in the `super_admins` table, then create a hospital and its users. Choose its admin under Users > Make admin.
+7. Staff sign in at `login.php` with the hospital code, or with the clinic's own login link from Clinic Settings. Patients use `patient_login.php`. Booking links are listed under Clinic Settings.
 8. To send real SMS, follow `docs/SMS_SETUP.md`. Until then messages go to `storage/logs/sms.log.php`.
 
 Requires PHP 8.0 or later with pdo_mysql, curl, mbstring and fileinfo.
@@ -53,12 +53,20 @@ This needs a local MySQL or MariaDB server. It creates and drops its own databas
 - WhatsApp sharing of prescriptions, receipts and revisit reminders.
 - Password reset by OTP, and an SMS log with delivery status.
 
+- Hospital admin, expenses, and reports by doctor, by collector and by category.
+
 ## Who can do what
 
-| Action | Doctor / Admin | Staff |
-|---|---|---|
-| Add and edit patient details, run the queue, skip an OTP | Yes | Yes |
-| Create bills, upload documents, print prescriptions | Yes | Yes |
-| Write prescriptions, add or edit revisits | Yes | No |
-| Delete patients, remove documents, cancel receipts | Yes | No |
-| Clinic settings, staff, saved medicines, SMS log | Yes | No |
+| Action | Hospital Admin | Doctor | Staff |
+|---|---|---|---|
+| Dashboard | Totals and charts; patient names only with "I also see patients as a doctor" | Yes | Yes |
+| Patients, queue, creating bills, document uploads | Only with "I also see patients as a doctor" | Yes | Yes |
+| See bills and receipts, own expenses | Yes | Yes | Yes |
+| Own summary of patients, fees and expenses | Yes | Yes | Yes |
+| Prescriptions, revisits, medical details, saved medicines | Only with "I also see patients as a doctor" | Yes | No |
+| Delete patients, remove documents | Only with "I also see patients as a doctor" | Yes | No |
+| Cancel receipts, SMS log | Yes | Yes | No |
+| Clinic settings, staff and their roles | Yes | No | No |
+| Full reports and everyone's bills and expenses | Yes | No | No |
+
+Each hospital has one admin, chosen by the super admin under Users > Make admin. A hospital without one cannot open Clinic Settings, Manage Staff or the full reports.

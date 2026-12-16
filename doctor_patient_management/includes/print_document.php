@@ -48,7 +48,7 @@ header('Cache-Control: private, no-store');
         <div><span>Age / Gender</span><?= e(($document['age'] !== null ? $document['age'] . ' years' : '—') . ' / ' . $document['gender']) ?></div>
         <div><span>Mobile</span><?= e($document['mobile']) ?></div>
         <div><span>Date</span><?= e(display_date($isRx ? $document['rx_date'] : $document['bill_date'])) ?></div>
-        <?php if (!$isRx): ?><div><span>Receipt no.</span><?= (int) $document['bill_number'] ?></div><div><span>Paid by</span><?= e($document['payment_mode']) ?></div><?php endif; ?>
+        <?php if (!$isRx): ?><div><span>Receipt no.</span><?= (int) $document['bill_number'] ?></div><div><span>Paid by</span><?= e($document['payment_mode']) ?></div><?php if ($document['doctor_name']): ?><div><span>Doctor</span><?= e(doctor_label($document['doctor_name'])) ?></div><?php endif; ?><?php endif; ?>
     </section>
 
 <?php if ($isRx): ?>

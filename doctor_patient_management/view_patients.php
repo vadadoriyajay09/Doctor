@@ -1,6 +1,6 @@
 <?php
 require_once 'db.php';
-require_login();
+require_patient_access();
 
 // Old links to the queue.
 if (($_GET['queue'] ?? '') === '1') {

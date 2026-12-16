@@ -1,6 +1,6 @@
 <?php
 require_once 'db.php';
-require_clinician();
+require_record_manager();
 
 $hospitalId = current_hospital_id();
 
