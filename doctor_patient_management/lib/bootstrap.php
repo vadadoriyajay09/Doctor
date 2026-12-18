@@ -63,6 +63,7 @@ require_once __DIR__ . '/sms.php';
 require_once __DIR__ . '/otp.php';
 require_once __DIR__ . '/queue.php';
 require_once __DIR__ . '/clinic.php';
+require_once __DIR__ . '/appointments.php';
 
 if (!defined('SKIP_CSRF')) {
     verify_csrf();

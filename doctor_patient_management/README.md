@@ -46,7 +46,8 @@ This needs a local MySQL or MariaDB server. It creates and drops its own databas
 - Gender and revisit filters.
 - Toast notifications, dark mode, sticky sidebar, mobile menu, and print-friendly patient profile.
 - Daily token queue per doctor with estimated times, for walk-ins and online booking, both with OTP.
-- Read-only patient portal with a live token tracker, past visits and prescriptions.
+- Patient portal in the same layout as the staff pages, with a live token tracker, past visits and prescriptions.
+- Appointments booked by patients in the portal: only for people already registered under their number, at the clinic that holds their record. The doctor of the last visit is chosen by default; another doctor of that clinic can be picked. Dates from tomorrow up to 60 days ahead, one upcoming appointment per patient. The patient can change or cancel it until 11:59 PM on the day before. On the day, reception gives the token from Appointments; if the clinic cancels, the patient gets an SMS.
 - Prescriptions with letterhead, saved medicines and diagnoses, print and PDF.
 - OPD billing with receipts and daily totals by payment mode.
 - Lab report and X-ray uploads, viewed inside the patient profile.
@@ -60,7 +61,7 @@ This needs a local MySQL or MariaDB server. It creates and drops its own databas
 | Action | Hospital Admin | Doctor | Staff |
 |---|---|---|---|
 | Dashboard | Totals and charts; patient names only with "I also see patients as a doctor" | Yes | Yes |
-| Patients, queue, creating bills, document uploads | Only with "I also see patients as a doctor" | Yes | Yes |
+| Patients, queue, appointments, creating bills, document uploads | Only with "I also see patients as a doctor" | Yes | Yes |
 | See bills and receipts, own expenses | Yes | Yes | Yes |
 | Own summary of patients, fees and expenses | Yes | Yes | Yes |
 | Prescriptions, revisits, medical details, saved medicines | Only with "I also see patients as a doctor" | Yes | No |

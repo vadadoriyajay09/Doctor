@@ -64,7 +64,7 @@ foreach ([1, 2] as $round) {
     array_map('run_sql', $migrations);
 }
 check('runs twice and keeps existing rows', value('SELECT full_name FROM patients WHERE id = 1') === 'Before Migration');
-check('creates every table', (int) value("SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE()") === 17, value("SELECT GROUP_CONCAT(TABLE_NAME) FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE()"));
+check('creates every table', (int) value("SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE()") === 18, value("SELECT GROUP_CONCAT(TABLE_NAME) FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE()"));
 
 $hash = password_hash('Password1', PASSWORD_DEFAULT);
 $add = $pdo->prepare('INSERT INTO users (hospital_id, full_name, username, password, role, mobile) VALUES (?, ?, ?, ?, ?, ?)');
@@ -492,6 +492,21 @@ check('a patient login opens no staff page', $portal->get("patient_profile.php?i
 $portal->get('patient_portal.php');
 check('patient signs out', $portal->post('patient_logout.php', [])->url === 'patient_login.php' && $portal->get('patient_portal.php')->url === 'patient_login.php');
 
+forget_otp_limits();
+$fill = $pdo->prepare("INSERT INTO otp_requests (mobile, purpose, code_hash, expires_at, created_at) VALUES (?, 'portal_login', 'x', NOW(), DATE_SUB(NOW(), INTERVAL 2 MINUTE))");
+$pages = [];
+foreach (['9825022222', '9825088888'] as $number) {
+    for ($i = 0; $i < 5; $i++) { $fill->execute(['+91' . $number]); }
+    $before = count(sms());
+    $pages[] = preg_replace('/(\+91)?\d{10}|\w{64}/', '', (new Browser())->post('patient_login.php', ['action' => 'send_otp', 'mobile' => $number])->body);
+    check("the hourly OTP limit is shown on the patient login ($number)", strpos(end($pages), 'Too many OTP requests') !== false && count(sms()) === $before);
+}
+check('the limit message is the same for registered and unknown numbers', $pages[0] === $pages[1]);
+$unknown = new Browser();
+$unknown->post('patient_login.php', ['action' => 'send_otp', 'mobile' => '9825044444']);
+check('an unknown number counts toward the limits too', (int) value("SELECT COUNT(*) FROM otp_requests WHERE mobile = '+919825044444'") === 1 && $unknown->post('patient_login.php', ['action' => 'send_otp'])->has('seconds before asking'));
+forget_otp_limits();
+
 section('Hospital admin');
 $admins = function (): string { return (string) value("SELECT GROUP_CONCAT(id ORDER BY id) FROM users WHERE hospital_id = 1 AND role = 'admin'"); };
 $boss->get('profile.php');
@@ -701,7 +716,7 @@ check('saving without a new file keeps the logo', $boss->post('clinic_settings.p
 foreach ([$logo, $image()] as $file) { if ($file !== '') { unlink("$root/$file"); } }
 
 section('Every page, no PHP warnings');
-foreach (['index.php', 'profile.php', 'view_patients.php', 'add_patient.php', 'queue.php', 'bills.php', 'rx_templates.php', 'sms_logs.php', 'expenses.php', 'reports.php', 'change_password.php', "patient_profile.php?id=$full", "patient_profile.php?id=$kiran", "add_revisit.php?patient_id=$full", "edit_revisit.php?id=$revisit&patient_id=$full", "edit_patient.php?id=$full", "bill_form.php?patient_id=$full", "prescription_form.php?patient_id=$kiran"] as $page) {
+foreach (['index.php', 'profile.php', 'view_patients.php', 'add_patient.php', 'queue.php', 'appointments.php', 'bills.php', 'rx_templates.php', 'sms_logs.php', 'expenses.php', 'reports.php', 'change_password.php', "patient_profile.php?id=$full", "patient_profile.php?id=$kiran", "add_revisit.php?patient_id=$full", "edit_revisit.php?id=$revisit&patient_id=$full", "edit_patient.php?id=$full", "bill_form.php?patient_id=$full", "prescription_form.php?patient_id=$kiran"] as $page) {
     $doctor->get($page);
     check("$page loads", $doctor->code === 200 && $doctor->url === $page && strpos($doctor->body, '</html>') !== false, $doctor->code . ' ' . $doctor->url);
 }
@@ -740,6 +755,109 @@ $boss->get("bill_view.php?id=$validBill");
 $boss->post("bill_view.php?id=$validBill", ['action' => 'cancel']);
 check('admin only: can still cancel a receipt', (int) value('SELECT is_cancelled FROM bills WHERE id = ?', [$validBill]) === 1);
 check('doctors keep the patient pages', $doctor->get('view_patients.php')->url === 'view_patients.php' && $doctor->get("patient_profile.php?id=$full")->code === 200);
+
+section('Patient appointments');
+$add->execute([1, 'Neha Second', 'doc2', $hash, 'doctor', '']);
+$doc2 = (int) $pdo->lastInsertId();
+$pdo->exec("INSERT INTO patients (hospital_id, full_name, mobile, gender, visit_date) VALUES (1, 'Appt Patient', '9825077777', 'Female', '2026-01-10'), (2, 'Appt Other Clinic', '9825077777', 'Female', '2026-01-11')");
+$ap = (int) value("SELECT id FROM patients WHERE full_name = 'Appt Patient'");
+$apOther = (int) value("SELECT id FROM patients WHERE full_name = 'Appt Other Clinic'");
+$addToken = $pdo->prepare("INSERT INTO queue_tokens (hospital_id, doctor_id, patient_id, token_date, token_number, source, estimated_at, status) VALUES (1, ?, ?, ?, 90, 'walkin', NOW(), 'done')");
+$addToken->execute([1, $ap, date('Y-m-d', strtotime('-10 days'))]);
+$addToken->execute([$doc2, $ap, date('Y-m-d', strtotime('-2 days'))]);
+$day = function (int $days): string { return date('Y-m-d', strtotime("+$days days")); };
+
+forget_otp_limits();
+$me = new Browser();
+$me->post('patient_login.php', ['action' => 'send_otp', 'mobile' => '9825077777']);
+$me->post('patient_login.php', ['action' => 'verify', 'otp' => last_otp()]);
+check('portal opens in the app layout with the patient menu', $me->url === 'patient_portal.php' && $me->has('id="sidebar"') && $me->has('My Appointments') && $me->has('Book Appointment') && !$me->has('view_patients.php') && !$me->has('Manage Staff') && !$me->has('change_password.php'), $me->body);
+$me->get("patient_appointment_form.php?patient=$ap");
+check('the doctor of the last visit is chosen by default', preg_match('/value="' . $doc2 . '" selected>[^<]*\(your last visit\)/', $me->body) === 1, $me->body);
+check('every doctor of the clinic can be chosen', $me->has('Asha Rao') && $me->has('Neha Second') && !$me->has('Other Doc'));
+$form = ['action' => 'save', 'patient_id' => $ap, 'doctor_id' => $doc2, 'note' => 'Follow-up <b>check</b>'];
+check('today cannot be booked', $me->post('patient_appointment_form.php', $form + ['appointment_date' => date('Y-m-d')])->has('Choose a date from'));
+check('more than 60 days ahead cannot be booked', $me->post('patient_appointment_form.php', $form + ['appointment_date' => $day(61)])->has('Choose a date from'));
+check('a doctor of another clinic cannot be booked', $me->post('patient_appointment_form.php', ['doctor_id' => 3] + $form + ['appointment_date' => $day(3)])->has('Choose a doctor'));
+check('somebody else\'s record cannot be booked', $me->post('patient_appointment_form.php', ['patient_id' => $meera] + $form + ['appointment_date' => $day(3)])->has('from the list'));
+$me->post('patient_appointment_form.php', ['appointment_date' => [$day(3)]] + $form);
+check('nothing was booked by the refused tries', (int) value('SELECT COUNT(*) FROM appointments') === 0);
+$me->post('patient_appointment_form.php', $form + ['appointment_date' => $day(3)]);
+$appt = row('SELECT * FROM appointments WHERE patient_id = ?', [$ap]);
+check('patient books an appointment', $me->url === 'patient_appointments.php' && $me->has('Appointment booked') && $appt && (int) $appt['doctor_id'] === $doc2 && $appt['appointment_date'] === $day(3) && $appt['status'] === 'booked' && (int) $appt['hospital_id'] === 1 && $appt['booked_mobile'] === '+919825077777', $me->body);
+check('the page says until when it can be changed', $me->has('until ' . date('d M Y', strtotime($day(2))) . ', 11:59 PM'), $me->body);
+check('the reason is escaped', $me->has('Follow-up <b>check</b>') && strpos($me->body, '<b>check</b>') === false);
+check('a second upcoming appointment is refused', $me->post('patient_appointment_form.php', $form + ['appointment_date' => $day(5)])->has('already has an appointment') && (int) value('SELECT COUNT(*) FROM appointments') === 1);
+$me->get("patient_appointment_form.php?patient=$apOther");
+check('a clinic with one doctor shows that doctor without a choice', $me->has('Dr. Other Doc') && !$me->has('name="doctor_id"') && $me->has('Other Clinic'), $me->body);
+$me->post('patient_appointment_form.php', ['action' => 'save', 'patient_id' => $apOther, 'appointment_date' => $day(4)]);
+check('each record books at its own clinic', (int) value('SELECT hospital_id FROM appointments WHERE patient_id = ?', [$apOther]) === 2 && (int) value('SELECT doctor_id FROM appointments WHERE patient_id = ?', [$apOther]) === 3);
+
+$id = (int) $appt['id'];
+check('the change form opens with the saved values', $me->get("patient_appointment_form.php?id=$id")->has('Change appointment') && $me->has('value="' . $day(3) . '"'));
+$me->post("patient_appointment_form.php?id=$id", ['action' => 'save', 'doctor_id' => 1, 'appointment_date' => $day(6), 'note' => 'Moved']);
+$appt = row('SELECT * FROM appointments WHERE id = ?', [$id]);
+check('patient changes the date and doctor', $me->has('Appointment changed') && $appt['appointment_date'] === $day(6) && (int) $appt['doctor_id'] === 1 && $appt['note'] === 'Moved' && (int) value('SELECT COUNT(*) FROM appointments') === 2, $me->body);
+
+$pdo->prepare("UPDATE appointments SET appointment_date = ? WHERE id = ?")->execute([$day(1), $id]);
+$me->get('patient_appointments.php');
+check('tomorrow\'s appointment can still be changed today until 11:59 PM', $me->has("patient_appointment_form.php?id=$id") && $me->has('until ' . date('d M Y') . ', 11:59 PM'), $me->body);
+$pdo->prepare("UPDATE appointments SET appointment_date = CURDATE() WHERE id = ?")->execute([$id]);
+$me->get('patient_appointments.php');
+check('on the day the appointment is locked', !$me->has("patient_appointment_form.php?id=$id") && $me->has('Changes are closed'));
+$me->get("patient_appointment_form.php?id=$id");
+check('the change form refuses a locked appointment', $me->url === 'patient_appointments.php' && $me->has('can no longer be changed'));
+$me->post("patient_appointment_form.php?id=$id", ['action' => 'save', 'doctor_id' => $doc2, 'appointment_date' => $day(9)]);
+$me->post('patient_appointments.php', ['action' => 'cancel', 'appointment_id' => $id]);
+$appt = row('SELECT * FROM appointments WHERE id = ?', [$id]);
+check('a locked appointment cannot be changed or cancelled', $appt['appointment_date'] === date('Y-m-d') && (int) $appt['doctor_id'] === 1 && $appt['status'] === 'booked' && $me->has('can no longer be cancelled'));
+
+$pdo->exec("INSERT INTO appointments (hospital_id, patient_id, doctor_id, appointment_date, booked_mobile) VALUES (1, $meera, 1, '" . $day(7) . "', '+919825011111')");
+$foreignId = (int) $pdo->lastInsertId();
+$me->get("patient_appointment_form.php?id=$foreignId");
+$me->post('patient_appointments.php', ['action' => 'cancel', 'appointment_id' => $foreignId]);
+check('somebody else\'s appointment cannot be seen, changed or cancelled', $me->url === 'patient_appointments.php' && !$me->has('Meera') && value('SELECT status FROM appointments WHERE id = ?', [$foreignId]) === 'booked');
+
+$otherId = (int) value('SELECT id FROM appointments WHERE patient_id = ?', [$apOther]);
+$me->post('patient_appointments.php', ['action' => 'cancel', 'appointment_id' => $otherId]);
+check('patient cancels before the deadline', value('SELECT status FROM appointments WHERE id = ?', [$otherId]) === 'cancelled' && value('SELECT cancelled_by FROM appointments WHERE id = ?', [$otherId]) === 'patient' && $me->has('Cancelled by you'), $me->body);
+$pdo->exec('UPDATE hospitals SET online_booking = 0 WHERE id = 2');
+$me->post('patient_appointment_form.php', ['action' => 'save', 'patient_id' => $apOther, 'appointment_date' => $day(8)]);
+check('no new appointment when the clinic has online booking off', $me->has('does not take online appointments') && (int) value("SELECT COUNT(*) FROM appointments WHERE patient_id = ? AND status = 'booked'", [$apOther]) === 0);
+$pdo->exec('UPDATE hospitals SET online_booking = 1 WHERE id = 2');
+
+$pdo->exec('UPDATE users SET is_active = 1 WHERE id = 2'); // turned off by an earlier test
+$desk = (new Browser())->login('desk');
+$desk->get('appointments.php');
+check('reception sees appointments of every doctor', $desk->has('Appt Patient') && $desk->has('Meera') && $desk->has('Give token'), $desk->body);
+check('the clinic sees only its own appointments', !$desk->has('Appt Other Clinic'));
+$doctor->get('appointments.php');
+check('a doctor sees their own appointments first', $doctor->has('Appt Patient') && $doctor->has('Meera') && $doctor->has('href="appointments.php"'));
+$before = count(sms());
+$desk->post('appointments.php', ['action' => 'token', 'appointment_id' => $id]);
+$appt = row('SELECT * FROM appointments WHERE id = ?', [$id]);
+$token = row('SELECT * FROM queue_tokens WHERE id = ?', [(int) $appt['token_id']]);
+check('on the day reception turns it into a token', $appt['status'] === 'attended' && $token && (int) $token['patient_id'] === $ap && (int) $token['doctor_id'] === 1 && $token['source'] === 'online' && (int) $token['otp_verified'] === 1 && $desk->url === 'queue.php?doctor_id=1', $desk->url . $desk->body);
+check('the patient gets the token by SMS', count(sms()) === $before + 1 && strpos(last_sms()['textMessage']['text'], 'your token number is ' . $token['token_number']) !== false);
+check('the portal shows the visit with its token', $me->get('patient_appointments.php')->has('Visited, token ' . $token['token_number']));
+$desk->post('appointments.php', ['action' => 'token', 'appointment_id' => $foreignId]);
+check('a future appointment gets no token yet', value('SELECT status FROM appointments WHERE id = ?', [$foreignId]) === 'booked' && $desk->has('only on the day'));
+$desk->post('appointments.php', ['action' => 'cancel', 'appointment_id' => $foreignId]);
+check('the clinic cancels and the patient is told by SMS', value('SELECT cancelled_by FROM appointments WHERE id = ?', [$foreignId]) === 'clinic' && strpos(last_sms()['textMessage']['text'], 'cancelled by the clinic') !== false && last_sms()['phoneNumbers'][0] === '+919825011111' && $desk->has('told by SMS'), json_encode(last_sms()));
+$otherDesk = (new Browser())->login('doc', 'OTHER');
+$otherDesk->post('appointments.php', ['action' => 'cancel', 'appointment_id' => $id]);
+check('another clinic cannot touch these appointments', value('SELECT status FROM appointments WHERE id = ?', [$id]) === 'attended' && !$otherDesk->get('appointments.php')->has('Appt Patient'));
+check('an admin who is not a doctor has no appointments page', $boss->get('appointments.php')->url === 'index.php' && !$boss->has('href="appointments.php"'));
+
+check('patient login looks like the staff login', (new Browser())->get('patient_login.php')->has('login-panel') && (new Browser())->get('patient_login.php')->has('I am clinic staff'));
+check('booking page shows the clinic in the same panel', (new Browser())->get('book.php?h=CITY')->has('login-panel'));
+foreach (['patient_portal.php', 'patient_appointments.php', 'patient_appointment_form.php', "patient_appointment_form.php?patient=$apOther"] as $page) {
+    $me->get($page);
+    check("patient: $page loads", $me->code === 200 && $me->url === $page && strpos($me->body, '</html>') !== false && $me->has('id="sidebar"'), $me->code . ' ' . $me->url);
+}
+check('a patient login opens no staff appointments page', $me->get('appointments.php')->url === 'login.php');
+$me->post('patient_logout.php', []);
+check('signed out patients go back to the login', $me->get('patient_appointments.php')->url === 'patient_login.php' && $me->get('patient_appointment_form.php')->url === 'patient_login.php');
 
 $errors = is_file($log) ? file_get_contents($log) : '';
 $errors = trim(preg_replace('/^.*POST Content-Length of .* exceeds.*$/m', '', $errors)); // from the oversized upload above

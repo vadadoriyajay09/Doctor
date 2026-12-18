@@ -1,8 +1,16 @@
+<?php
+// Patient portal pages set $portalPage = true: same layout, patient menu instead of the staff menu.
+$portalView = !empty($portalPage);
+if ($portalView) {
+    header('Referrer-Policy: no-referrer');
+}
+?>
 <!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <?php if ($portalView): ?><meta name="robots" content="noindex"><?php endif; ?>
     <title><?= e($pageTitle ?? 'Doctor Patient Management') ?></title>
     
     <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -23,7 +31,9 @@ endif;
 <div class="app-shell">
     <?php
     $currentPage = basename($_SERVER['PHP_SELF']);
-    if (is_logged_in()) {
+    if ($portalView) {
+        include __DIR__ . '/patient_sidebar.php';
+    } elseif (is_logged_in()) {
         include __DIR__ . '/sidebar.php';
     }
     ?>
@@ -33,13 +43,17 @@ endif;
             
             <button class="btn btn-soft d-lg-none" type="button" id="sidebarToggle" aria-label="Open menu" aria-controls="sidebar"><i class="fa-solid fa-bars"></i></button>
             <div>
-                <div class="eyebrow">Doctor Patient Management</div>
+                <div class="eyebrow"><?= $portalView ? 'Patient Portal' : 'Doctor Patient Management' ?></div>
                 <h1><?= e($pageTitle ?? 'Dashboard') ?></h1>
             </div>
             <div class="topbar-actions">
-                <a class="btn btn-outline-secondary btn-sm" href="change_password.php">Change Password</a>
-                <?php if (is_logged_in()): ?>
-                    <a class="btn btn-outline-secondary btn-sm" href="logout.php">Logout</a>
+                <?php if ($portalView): ?>
+                    <form method="post" action="patient_logout.php"><?= csrf_field() ?><button class="btn btn-outline-secondary btn-sm">Logout</button></form>
+                <?php else: ?>
+                    <a class="btn btn-outline-secondary btn-sm" href="change_password.php">Change Password</a>
+                    <?php if (is_logged_in()): ?>
+                        <a class="btn btn-outline-secondary btn-sm" href="logout.php">Logout</a>
+                    <?php endif; ?>
                 <?php endif; ?>
                 <button class="btn btn-soft" type="button" id="themeToggle" aria-label="Toggle theme"><i class="fa-solid fa-moon"></i></button>
                 

@@ -123,6 +123,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && !$closed) {
 
 $known = $step === 'patient' ? patients_by_mobile($booking['mobile'], $hospitalId) : [];
 $pageTitle = 'Book a Token' . ($hospital ? ' — ' . $hospital['name'] : '');
+$publicHospital = $hospital;
 include 'includes/public_header.php';
 ?>
 <section class="public-card">

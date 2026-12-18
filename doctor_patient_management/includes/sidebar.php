@@ -56,6 +56,9 @@ if (isset($pdo, $_SESSION['user_id'])) {
         <a class="nav-link <?= in_array($currentPage ?? '', ['queue.php', 'add_to_queue.php'], true) ? 'active' : '' ?>" href="queue.php">
             <i class="fa-solid fa-list-check"></i><span>Today Queue</span>
         </a>
+        <a class="nav-link <?= ($currentPage ?? '') === 'appointments.php' ? 'active' : '' ?>" href="appointments.php">
+            <i class="fa-solid fa-calendar-check"></i><span>Appointments</span>
+        </a>
         <a class="nav-link <?= ($currentPage ?? '') === 'add_patient.php' ? 'active' : '' ?>" href="add_patient.php">
             <i class="fa-solid fa-user-plus"></i><span>Add Patient</span>
         </a>

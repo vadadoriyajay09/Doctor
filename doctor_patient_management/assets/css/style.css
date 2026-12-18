@@ -1999,3 +1999,50 @@ body.dark-mode .text-muted { color: #94a3b8 !important; }
     .stats-grid .stat-card { padding: 14px !important; }
     .stats-grid .stat-card strong { font-size: 20px !important; overflow-wrap: anywhere; }
 }
+
+/* ---------- Patient portal in the app layout ---------- */
+.sidebar .nav-link-button {
+    width: 100%;
+    border: 0;
+    background: transparent;
+    text-align: left;
+}
+.portal-section { padding: 20px 24px; }
+.portal-next {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px 32px;
+}
+.portal-next span { display: block; color: var(--muted); font-size: 13px; }
+.portal-next strong { font-size: 18px; }
+.appointment-deadline { font-size: 13px; color: var(--muted); }
+@media (max-width: 575.98px) {
+    .portal-section { padding: 16px; }
+}
+
+/* Patient login, booking and password reset use the staff login panel */
+.login-card .public-card {
+    padding: 0;
+    border: 0;
+    background: transparent;
+}
+.login-card .public-card + p { margin-top: 1rem; }
+.appointment-item {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px 24px;
+    padding: 16px 24px;
+    border-top: 1px solid var(--border);
+}
+.appointment-item:first-of-type { border-top: 0; }
+.appointment-actions { text-align: right; }
+.appointment-actions .d-flex { justify-content: flex-end; }
+@media (max-width: 575.98px) {
+    .appointment-item { padding: 14px 16px; }
+    .appointment-actions { width: 100%; text-align: left; }
+    .appointment-actions .d-flex { justify-content: flex-start; }
+    .topbar-actions form { flex: 1; }
+    .topbar-actions form .btn { width: 100%; }
+}

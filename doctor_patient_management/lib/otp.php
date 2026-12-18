@@ -7,6 +7,16 @@ function otp_hash(string $mobile, string $purpose, string $code): string
     return hash_hmac('sha256', "$mobile|$purpose|$code", app_key());
 }
 
+/**
+ * Counts a request for a number that gets no SMS (not registered), so the limits and their
+ * messages are the same for every number and do not reveal which numbers are registered.
+ */
+function record_unsent_otp(string $mobile, string $purpose): void
+{
+    $stmt = db()->prepare('INSERT INTO otp_requests (hospital_id, mobile, purpose, code_hash, expires_at, ip_address) VALUES (NULL, ?, ?, ?, NOW(), ?)');
+    $stmt->execute([$mobile, $purpose, otp_hash($mobile, $purpose, bin2hex(random_bytes(16))), client_ip()]);
+}
+
 /** Error text when another OTP may not be sent yet, or null when it may. */
 function otp_limit_error(string $mobile, string $purpose): ?string
 {
